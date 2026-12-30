@@ -1,0 +1,11 @@
+.env
+.git
+data
+docs
+target
+tools
+*.exe
+web/dist
+web/node_modules
+web/e2e/.out*
+web/e2e/.state

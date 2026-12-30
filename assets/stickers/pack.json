@@ -1,0 +1,456 @@
+[
+ {
+  "file": "laughing-1.webp",
+  "name": "Crying laughing",
+  "emoji": "😂",
+  "collection": "Laughing",
+  "emotions": [
+   "Laughing"
+  ],
+  "tags": [
+   "haha",
+   "funny",
+   "joke"
+  ]
+ },
+ {
+  "file": "laughing-2.webp",
+  "name": "Pointing and laughing",
+  "emoji": "🤣",
+  "collection": "Laughing",
+  "emotions": [
+   "Laughing"
+  ],
+  "tags": [
+   "haha",
+   "funny",
+   "roast"
+  ]
+ },
+ {
+  "file": "skull-1.webp",
+  "name": "Skull frog",
+  "emoji": "💀",
+  "collection": "Skull",
+  "emotions": [
+   "Skull"
+  ],
+  "tags": [
+   "dead",
+   "funny",
+   "roast"
+  ]
+ },
+ {
+  "file": "skull-2.webp",
+  "name": "Went to heaven",
+  "emoji": "👻",
+  "collection": "Skull",
+  "emotions": [
+   "Skull"
+  ],
+  "tags": [
+   "dead",
+   "rip"
+  ]
+ },
+ {
+  "file": "crying-1.webp",
+  "name": "Crying with style",
+  "emoji": "😭",
+  "collection": "Crying",
+  "emotions": [
+   "Crying"
+  ],
+  "tags": [
+   "sad",
+   "pain"
+  ]
+ },
+ {
+  "file": "crying-2.webp",
+  "name": "Holding it together",
+  "emoji": "🥲",
+  "collection": "Crying",
+  "emotions": [
+   "Crying",
+   "Disappointed"
+  ],
+  "tags": [
+   "sad",
+   "pain",
+   "cope"
+  ]
+ },
+ {
+  "file": "suspicious-1.webp",
+  "name": "Side eye",
+  "emoji": "🤨",
+  "collection": "Suspicious",
+  "emotions": [
+   "Suspicious"
+  ],
+  "tags": [
+   "sus",
+   "doubt",
+   "hmm"
+  ]
+ },
+ {
+  "file": "suspicious-2.webp",
+  "name": "Detective",
+  "emoji": "🔍",
+  "collection": "Suspicious",
+  "emotions": [
+   "Suspicious"
+  ],
+  "tags": [
+   "sus",
+   "proof",
+   "source",
+   "evidence"
+  ]
+ },
+ {
+  "file": "angry-1.webp",
+  "name": "Boiling",
+  "emoji": "😡",
+  "collection": "Angry",
+  "emotions": [
+   "Angry"
+  ],
+  "tags": [
+   "mad",
+   "rage"
+  ]
+ },
+ {
+  "file": "disappointed-1.webp",
+  "name": "Facepalm",
+  "emoji": "🤦",
+  "collection": "Disappointed",
+  "emotions": [
+   "Disappointed"
+  ],
+  "tags": [
+   "why",
+   "bro",
+   "smh"
+  ]
+ },
+ {
+  "file": "disappointed-2.webp",
+  "name": "Thumbs down",
+  "emoji": "👎",
+  "collection": "Disappointed",
+  "emotions": [
+   "Disappointed"
+  ],
+  "tags": [
+   "no",
+   "bad",
+   "loss"
+  ]
+ },
+ {
+  "file": "shocked-1.webp",
+  "name": "Glasses off",
+  "emoji": "😱",
+  "collection": "Shocked",
+  "emotions": [
+   "Shocked"
+  ],
+  "tags": [
+   "wow",
+   "what",
+   "omg"
+  ]
+ },
+ {
+  "file": "confused-1.webp",
+  "name": "No thoughts",
+  "emoji": "🤔",
+  "collection": "Confused",
+  "emotions": [
+   "Confused"
+  ],
+  "tags": [
+   "what",
+   "huh",
+   "question"
+  ]
+ },
+ {
+  "file": "congrats-1.webp",
+  "name": "Party frog",
+  "emoji": "🎉",
+  "collection": "Congratulations",
+  "emotions": [
+   "Congratulations"
+  ],
+  "tags": [
+   "win",
+   "party",
+   "birthday",
+   "yay"
+  ]
+ },
+ {
+  "file": "congrats-2.webp",
+  "name": "Certified W",
+  "emoji": "🏆",
+  "collection": "Congratulations",
+  "emotions": [
+   "Congratulations"
+  ],
+  "tags": [
+   "win",
+   "w",
+   "goat",
+   "king"
+  ]
+ },
+ {
+  "file": "cooking-1.webp",
+  "name": "Let him cook",
+  "emoji": "🔥",
+  "collection": "Cooking",
+  "emotions": [
+   "Cooking"
+  ],
+  "tags": [
+   "cook",
+   "fire",
+   "food"
+  ]
+ },
+ {
+  "file": "bro-what-1.webp",
+  "name": "Bro what",
+  "emoji": "🤷",
+  "collection": "Bro what",
+  "emotions": [
+   "Bro what",
+   "Confused"
+  ],
+  "tags": [
+   "what",
+   "huh",
+   "confused"
+  ]
+ },
+ {
+  "file": "cinema-1.webp",
+  "name": "Absolute cinema",
+  "emoji": "🎬",
+  "collection": "Absolute cinema",
+  "emotions": [
+   "Absolute cinema"
+  ],
+  "tags": [
+   "movie",
+   "peak",
+   "masterpiece"
+  ]
+ },
+ {
+  "file": "npc-1.webp",
+  "name": "NPC",
+  "emoji": "🤖",
+  "collection": "NPC",
+  "emotions": [
+   "NPC"
+  ],
+  "tags": [
+   "npc",
+   "bot",
+   "loading"
+  ]
+ },
+ {
+  "file": "gaming-1.webp",
+  "name": "Locked in",
+  "emoji": "🎮",
+  "collection": "Gaming",
+  "emotions": [
+   "Gaming"
+  ],
+  "tags": [
+   "game",
+   "gamer",
+   "clutch"
+  ]
+ },
+ {
+  "file": "brainrot-1.webp",
+  "name": "Brain left the chat",
+  "emoji": "🧠",
+  "collection": "Brainrot",
+  "emotions": [
+   "Brainrot"
+  ],
+  "tags": [
+   "brainrot",
+   "sigma",
+   "chaos"
+  ]
+ },
+ {
+  "file": "trust-1.webp",
+  "name": "Thumbs up",
+  "emoji": "😎",
+  "collection": "Custom",
+  "emotions": [
+   "Custom",
+   "Congratulations"
+  ],
+  "tags": [
+   "ok",
+   "nice",
+   "yes",
+   "cool"
+  ]
+ },
+ {
+  "file": "trust-2.webp",
+  "name": "Trust me bro",
+  "emoji": "🤝",
+  "collection": "Custom",
+  "emotions": [
+   "Custom",
+   "Suspicious"
+  ],
+  "tags": [
+   "source",
+   "trust",
+   "proof"
+  ]
+ },
+ {
+  "file": "popcorn-1.webp",
+  "name": "Watching the drama",
+  "emoji": "🍿",
+  "collection": "Custom",
+  "emotions": [
+   "Custom",
+   "Shocked"
+  ],
+  "tags": [
+   "drama",
+   "fight",
+   "watching"
+  ]
+ },
+ {
+  "file": "sleep-1.webp",
+  "name": "Chat is dead",
+  "emoji": "😴",
+  "collection": "Custom",
+  "emotions": [
+   "Custom",
+   "Disappointed"
+  ],
+  "tags": [
+   "sleep",
+   "boring",
+   "dead",
+   "tired"
+  ]
+ },
+ {
+  "file": "deal-with-it.tgs",
+  "name": "Deal with it",
+  "emoji": "😎",
+  "collection": "Congratulations",
+  "emotions": [
+   "Congratulations"
+  ],
+  "tags": [
+   "cool",
+   "win",
+   "deal"
+  ]
+ },
+ {
+  "file": "laughing-3.tgs",
+  "name": "Losing it",
+  "emoji": "😆",
+  "collection": "Laughing",
+  "emotions": [
+   "Laughing"
+  ],
+  "tags": [
+   "haha",
+   "funny"
+  ]
+ },
+ {
+  "file": "vibing-1.tgs",
+  "name": "Vibing",
+  "emoji": "🎶",
+  "collection": "Brainrot",
+  "emotions": [
+   "Brainrot"
+  ],
+  "tags": [
+   "music",
+   "vibe",
+   "dance"
+  ]
+ },
+ {
+  "file": "npc-2.tgs",
+  "name": "Loading an opinion",
+  "emoji": "💬",
+  "collection": "NPC",
+  "emotions": [
+   "NPC"
+  ],
+  "tags": [
+   "npc",
+   "loading",
+   "slow"
+  ]
+ },
+ {
+  "file": "cooking-2.webm",
+  "name": "Cooking something",
+  "emoji": "👨‍🍳",
+  "collection": "Cooking",
+  "emotions": [
+   "Cooking"
+  ],
+  "tags": [
+   "cook",
+   "fire",
+   "food"
+  ]
+ },
+ {
+  "file": "cinema-2.webm",
+  "name": "Peak cinema",
+  "emoji": "🎥",
+  "collection": "Absolute cinema",
+  "emotions": [
+   "Absolute cinema"
+  ],
+  "tags": [
+   "movie",
+   "peak",
+   "masterpiece"
+  ]
+ },
+ {
+  "file": "crying-3.webm",
+  "name": "Waterfall",
+  "emoji": "😢",
+  "collection": "Crying",
+  "emotions": [
+   "Crying"
+  ],
+  "tags": [
+   "sad",
+   "pain"
+  ]
+ }
+]

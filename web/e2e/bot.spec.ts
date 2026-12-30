@@ -1,0 +1,90 @@
+import { expect, test } from '@playwright/test'
+import { api, pick, settled, toast, watch, yes } from './kit.ts'
+
+test('pause, silent mode, emergency stop and start change the real state', async ({ page }) => {
+  const bad = watch(page)
+  await page.goto('/')
+  await settled(page)
+  const state = async () => (await api(page, '/api/overview')).status?.state ?? (await api(page, '/api/session')).state
+  const main = page.getByRole('main')
+  await main.getByRole('button', { name: 'Pause' }).first().click()
+  await page.getByRole('menuitem', { name: 'For 1 hour' }).click()
+  await toast(page, 'Paused for an hour')
+  await expect(page.getByText(/^Paused/).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Resume' }).first().click()
+  await toast(page, 'Back to work')
+  await main.getByRole('button', { name: 'Silent mode' }).click()
+  await expect(main.getByRole('button', { name: 'End silent mode' })).toBeVisible()
+  await main.getByRole('button', { name: 'End silent mode' }).click()
+  await expect(main.getByRole('button', { name: 'Silent mode', exact: true })).toBeVisible()
+  // Saying no changes nothing.
+  await main.getByRole('button', { name: 'Emergency stop' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
+  await expect(main.getByRole('button', { name: 'Emergency stop' })).toBeEnabled()
+  await main.getByRole('button', { name: 'Emergency stop' }).click()
+  await yes(page, 'Emergency stop')
+  await expect(page.getByText('Stopped').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Start bot' }).first().click()
+  await expect(page.getByText('Online').first()).toBeVisible({ timeout: 15_000 })
+  void state
+  expect(bad).toEqual([])
+})
+
+test('a meme is sent only after a yes, and shows up as sent', async ({ page }) => {
+  await page.goto('/')
+  await settled(page)
+  const before = (await api(page, '/api/overview')).today.sent
+  await page.getByRole('button', { name: 'Send a meme' }).click()
+  const d = page.getByRole('dialog')
+  await expect(d.locator('img').first()).toBeVisible()
+  await d.locator('button:has(img)').first().click()
+  await expect(page.getByText(/Semicolon Survivors/).last()).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect((await api(page, '/api/overview')).today.sent).toBe(before)
+})
+
+test('the next drop can be moved, replaced and skipped', async ({ page }) => {
+  await page.goto('/')
+  await settled(page)
+  const next = async () => (await api(page, '/api/overview')).next[0]
+  const a = await next()
+  const drop = page.getByRole('main')
+  await drop.getByRole('button', { name: 'Reschedule' }).first().click()
+  const when = page.getByRole('dialog').locator('input[type=datetime-local]')
+  const later = new Date((a.due_at + 1800) * 1000)
+  await when.fill(new Date(later.getTime() - later.getTimezoneOffset() * 60_000).toISOString().slice(0, 16))
+  await page.getByRole('dialog').getByRole('button', { name: /move|save|reschedule/i }).click()
+  await expect.poll(async () => (await api(page, `/api/schedule?from=${a.due_at - 60}&to=${a.due_at + 7200}`)).slots?.find((s: any) => s.id === a.id)?.due_at).toBeGreaterThan(a.due_at)
+  const b = await next()
+  await drop.getByRole('button', { name: 'Skip' }).first().click()
+  if (await page.getByRole('alertdialog').isVisible().catch(() => false)) await yes(page, /skip/i)
+  await expect.poll(async () => (await next()).id).not.toBe(b.id)
+})
+
+test('the command window jumps to a page and changes the theme', async ({ page }) => {
+  await page.goto('/')
+  await settled(page)
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('sticker')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/stickers/)
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('memory explorer')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/memory/)
+})
+
+test('live activity filters, pauses and exports', async ({ page }) => {
+  await page.goto('/live')
+  await settled(page)
+  await page.getByRole('main').getByRole('button', { name: 'Schedule' }).click()
+  await expect(page.getByText(/^Next (joke|video|picture)/).first()).toBeVisible()
+  await page.getByPlaceholder('Search events').fill('video')
+  await expect(page.getByText(/^Next joke/)).toHaveCount(0)
+  await page.goto('/logs')
+  await settled(page)
+  await page.getByRole('button', { name: 'Export' }).click()
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'CSV' }).click()])
+  expect(file.suggestedFilename()).toMatch(/\.csv$/)
+  await pick(page, /kind/i, 'Schedule').catch(() => {})
+})

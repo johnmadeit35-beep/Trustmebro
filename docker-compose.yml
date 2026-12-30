@@ -1,0 +1,25 @@
+services:
+  trustmebro:
+    build: .
+    image: trustmebro:1.0.0
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      TMB_HOST: 0.0.0.0
+      TMB_PORT: "3000"
+      TMB_HOME: /data
+      TMB_DATA: /data
+    # Only this computer can open the dashboard. Put a reverse proxy with HTTPS in front before you change this.
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: ["data:/data"]
+    # yt-dlp unpacks itself into /tmp and runs from there.
+    tmpfs: ["/tmp:exec,size=512m"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    stop_grace_period: 20s
+volumes:
+  data:

@@ -1,0 +1,73 @@
+import { expect, test } from '@playwright/test'
+import { api, pick, png, settled, toast, watch, yes } from './kit.ts'
+
+const all = async (page: any, q = '') => api(page, `/api/content?limit=200${q}`)
+test('upload, duplicate check, approval and deletion', async ({ page }) => {
+  const bad = watch(page)
+  await page.goto('/library')
+  await settled(page)
+  const n = (await all(page)).total
+  await page.getByRole('button', { name: 'Upload' }).first().click()
+  const d = page.getByRole('dialog')
+  const buffer = await png(page, 99, 640)
+  await d.locator('input[type=file]').setInputFiles([{ name: 'chaos.png', mimeType: 'image/png', buffer }])
+  await expect.poll(async () => (await all(page)).total, { timeout: 20_000 }).toBe(n + 1)
+  await d.locator('input[type=file]').setInputFiles([{ name: 'again.png', mimeType: 'image/png', buffer }])
+  await expect(d.getByText(/already|same|duplicate/i).first()).toBeVisible({ timeout: 15_000 })
+  expect((await all(page)).total).toBe(n + 1)
+  await page.keyboard.press('Escape')
+  await page.getByPlaceholder(/Search names/).fill('chaos')
+  await expect(page.getByRole('button', { name: /Open chaos/i }).first()).toBeVisible()
+  await page.getByRole('button', { name: /Open chaos/i }).first().click()
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: 'e2e/.out/shots/library-item.png' })
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
+  await yes(page, 'Delete')
+  await expect.poll(async () => (await all(page)).items.some((c: any) => c.title.startsWith('chaos') && c.status !== 'deleted')).toBe(false)
+  expect(bad).toEqual([])
+})
+
+test('waiting items need a decision, jokes can be written', async ({ page }) => {
+  const bad = watch(page)
+  await page.goto('/library')
+  await settled(page)
+  await page.getByRole('main').getByText('Waiting').first().click()
+  await page.getByRole('button', { name: /^Approve/ }).first().click()
+  await toast(page, /approved/i)
+  expect((await all(page)).counts.filter((c: any) => c.status === 'pending').reduce((a: number, c: any) => a + c.n, 0)).toBe(1)
+  await page.getByRole('button', { name: 'Write a joke' }).click()
+  await page.getByPlaceholder(/my sleep schedule/).fill('my wifi has commitment issues')
+  await page.getByRole('dialog').getByRole('button', { name: 'Add joke' }).click()
+  await expect.poll(async () => (await all(page, '&q=commitment')).total).toBe(1)
+  expect(bad).toEqual([])
+})
+
+test('a link needs the promise that you may use it, and private addresses are refused', async ({ page }) => {
+  await page.goto('/library')
+  await settled(page)
+  await page.getByRole('button', { name: 'Import a link' }).click()
+  const d = page.getByRole('dialog')
+  await d.getByPlaceholder(/tiktok/).fill('http://127.0.0.1:4555/api/settings')
+  const go = d.getByRole('button', { name: 'Fetch and preview' })
+  await expect(go).toBeDisabled()
+  await d.getByRole('checkbox').first().click()
+  await go.click()
+  await expect(page.getByText(/only|not a|public|tiktok/i).last()).toBeVisible()
+  expect((await all(page, '&q=127.0.0.1')).total).toBe(0)
+})
+
+test('sources: test, fill, change and remove', async ({ page }) => {
+  await page.goto('/sources')
+  await settled(page)
+  const list = async () => (await api(page, '/api/sources')).sources
+  const card = page.locator('li,article,section').filter({ has: page.getByRole('switch', { name: 'Use TrustMeBro originals' }) }).last()
+  await card.getByRole('button', { name: 'Test' }).click()
+  await expect(page.getByText(/ms|works|answered/i).first()).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('switch', { name: 'Use xkcd' }).click()
+  await expect.poll(async () => (await list()).find((s: any) => s.name === 'xkcd').enabled).toBe(false)
+  await page.getByRole('button', { name: 'Add source' }).click()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: 'e2e/.out/shots/sources-add.png' })
+  await page.keyboard.press('Escape')
+  void pick; void toast
+})

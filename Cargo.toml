@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = ["crates/brain", "crates/app"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+
+[workspace.dependencies]
+tmb-brain = { path = "crates/brain" }
+anyhow = "1"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = { version = "0.10", features = ["serde"] }
+futures = "0.3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+rand = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "multipart", "stream", "gzip", "charset", "http2"] }
+serde = { version = "1", features = ["derive"] }
+# Field order matters: models fill a schema in the order it is written.
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "chrono", "macros", "json"] }
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+
+[workspace.lints.clippy]
+# Rows read from the database are plain tuples.
+type_complexity = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 1
+debug = false

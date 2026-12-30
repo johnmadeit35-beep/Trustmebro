@@ -1,0 +1,26 @@
+# systemd unit for a Linux server. See docs/operations.md.
+[Unit]
+Description=TrustMeBro, an autonomous Telegram entertainment bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=trustmebro
+WorkingDirectory=/opt/trustmebro
+Environment=TMB_HOME=/opt/trustmebro TMB_DATA=/var/lib/trustmebro
+ExecStart=/opt/trustmebro/TrustMeBro run
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+StateDirectory=trustmebro
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

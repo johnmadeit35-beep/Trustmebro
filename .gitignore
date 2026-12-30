@@ -1,0 +1,16 @@
+/target
+/tools
+/data
+.env*
+!.env.example
+*.db
+*.db-*
+secret.key
+node_modules
+/web/dist
+/web/e2e/.out*
+/web/e2e/.state
+*.log
+/TrustMeBro.exe
+/TrustMeBro.old.exe
+/release

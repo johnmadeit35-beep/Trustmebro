@@ -1,0 +1,53 @@
+[package]
+name = "trustmebro"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "tmb_app"
+
+[[bin]]
+name = "TrustMeBro"
+path = "src/main.rs"
+
+[dependencies]
+tmb-brain.workspace = true
+regex = "1"
+ab_glyph = "0.2"
+anyhow.workspace = true
+argon2 = "0.5"
+axum = { version = "0.8", features = ["ws", "multipart"] }
+base64.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+dotenvy = "0.15"
+feed-rs = "2"
+flate2 = "1"
+futures.workspace = true
+image.workspace = true
+mime_guess = "2"
+rand.workspace = true
+reqwest.workspace = true
+rust-embed = { version = "8", features = ["compression", "interpolate-folder-path"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
+teloxide = { version = "0.17", default-features = false, features = ["rustls", "throttle"] }
+tokio.workspace = true
+tokio-util = { version = "0.7", features = ["io", "rt"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["compression-gzip", "fs"] }
+tracing.workspace = true
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+url = "2"
+
+[dev-dependencies]
+tokio-tungstenite = "0.29"
+
+[lints]
+workspace = true
