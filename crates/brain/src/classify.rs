@@ -49,6 +49,8 @@ pub struct Class {
     pub genuine: bool,
     pub english: bool,
     pub injection: bool,
+    /// Asks for a meme or picture.
+    pub wants_meme: bool,
     /// Nothing to respond to: a lone emoji, "ok", a link.
     pub empty: bool,
 }
@@ -93,6 +95,7 @@ pub fn classify(raw: &str) -> Class {
     let caps = raw.chars().filter(|c| c.is_uppercase()).count() > 8 && raw.chars().filter(|c| c.is_lowercase()).count() < 4;
 
     c.crisis = lex::CRISIS.is_match(&n);
+    c.wants_meme = lex::WANTS_MEME.is_match(&n);
     let grief = lex::GRIEF.is_match(&n);
     c.discomfort = lex::DISCOMFORT.is_match(&n);
     c.conflict = lex::CONFLICT.is_match(&n) && !laugh;

@@ -139,6 +139,10 @@ pub fn decide(i: In<'_>, rng: &mut impl Rng) -> Gate {
             if i.s.reactions {
                 a.push(Action::Reaction);
             }
+            // Only on request. A random picture is no answer to a question.
+            if i.s.pictures && i.c.wants_meme {
+                a.push(Action::Meme);
+            }
         }
         return Gate::Go { trigger: Trigger::Direct, actions: a, sincere };
     }
@@ -343,6 +347,20 @@ mod tests {
             matches!(run(&Case { direct: true, cd: Cooldowns { direct_recent: 20, ..Default::default() }, ..base(t) }, 1), Gate::Silent(_)),
             "anti-spam"
         );
+    }
+
+    #[test]
+    fn a_meme_on_request() {
+        let offered = |t| acts(run(&Case { direct: true, ..base(t) }, 1)).contains(&Action::Meme);
+        for t in ["@bot send a meme", "bro drop another funny meme", "got any memes", "show us a cat picture", "meme pls"] {
+            assert!(offered(t), "{t}");
+        }
+        for t in ["do you like memes", "how do i install python on windows", "send me the homework"] {
+            assert!(!offered(t), "{t}");
+        }
+        let mut off = Case { direct: true, ..base("send a meme") };
+        off.s.pictures = false;
+        assert!(!acts(run(&off, 1)).contains(&Action::Meme), "pictures are off in this group");
     }
 
     #[test]

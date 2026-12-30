@@ -15,7 +15,7 @@ Pick one action from: {{actions}}
 - PLAYFUL_ROAST: light, about the situation, only when they set themselves up for it
 - QUESTION: one short question you would genuinely ask
 - CALLBACK: connect it to an earlier fact listed above
-- STICKER, GIF, MEME: when an image lands better than words. Set emotion
+- STICKER, GIF, MEME: when an image lands better than words. Set emotion. If they ask for a meme or picture and MEME is in the list, pick MEME
 - REACTION: one emoji from 👍 👎 ❤ 🔥 🎉 😁 🤔 🤯 😱 😢 👏 🤣 💔 🤨 👀 🤡 🥱 😐 🫡 🗿 🙏 in response
 
 {{bar}}

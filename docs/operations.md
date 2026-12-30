@@ -51,6 +51,8 @@ TMB_SETUP_CODE=something long that only you know
 
 Then open the domain, enter the setup code and choose the password. After that you can delete `TMB_SETUP_CODE`. `RAILWAY_RUN_UID=0` is needed because Railway's volumes belong to root. The container hands the folder over and then runs the bot without root rights.
 
+A new account starts with a 30-day trial. When it ends, the bot stops until you choose the Free plan (or a paid one) under **Plans** and redeploy. Free includes $5 of usage a month, and the bot needs roughly $1 to $2 of it. It never sleeps there, because it asks Telegram for news all the time.
+
 Every push to `main` builds and starts the new version. The free plan has a 500 MB volume, so set **Settings → Space for media** to about 300 MB.
 
 ## Linux server

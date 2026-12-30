@@ -17,6 +17,6 @@ State of 31 December 2026. Stack: Rust + React, see [AGENTS.md](AGENTS.md) for d
 ## Open
 
 - [x] First run in a small real test group, results in [docs/testing.md](docs/testing.md#checked-with-the-real-services)
-- [ ] Docker image and Linux service on a machine that has them.
-- [ ] Hosting on Railway, see [docs/operations.md](docs/operations.md#railway)
+- [ ] Docker Compose and the Linux service on a machine that has them.
+- [x] Hosting on Railway, see [docs/operations.md](docs/operations.md#railway)
 - [ ] Optional keys: a second free AI provider as backup, GIPHY, Pixabay.

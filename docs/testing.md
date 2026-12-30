@@ -6,7 +6,7 @@ State of 31 December 2026, version 1.0.0, Windows 11.
 
 | Tests | What they cover | Result |
 |---|---|---|
-| Rust, single parts | classification, gate, style, safety, memory, duplicates, schedules, rules, encryption, downloads, private addresses, media, sticker files | 91 passed |
+| Rust, single parts | classification, gate, style, safety, memory, duplicates, schedules, rules, encryption, downloads, private addresses, small disks, media, sticker files | 94 passed |
 | Rust, engine | whole decisions with a pretend model: consent, forgetting, fallbacks, manipulation, limits | 15 passed |
 | Conversations | 130 scripted talks in [simulations.txt](../crates/app/src/simulations.txt): jokes, arguments, sad moments, trick messages, spam, other languages, several people at once | 130 as expected |
 | Rust, whole program | joining a group, answering, wishes of members, restart, missing rights, dead model, wrong token, plans, rules, sign-in, live feed, backup and restore, against a pretend Telegram and a pretend AI | 7 passed |
@@ -30,7 +30,8 @@ The simulator has the same 130 conversations under **Run a scenario** and **Run 
 
 | Service | Result |
 |---|---|
-| Telegram | Works in a small real group (one person and the bot): it introduced itself, answered when called by name or username in 6 to 17 seconds, did a calculation, refused to show its instructions, stopped joking when somebody mourned, and obeyed "dont roast me", "leave me alone", "forget me" and their opposites within about a second. A meme sent from the dashboard arrived. The test found two mistakes, both fixed: "@botname remember that…" only worked if the username began with "trustmebro", and it went quiet after eight answers to one person in ten minutes (now 20). |
+| Telegram | Works in a small real group (one person and the bot): it introduced itself, answered when called by name or username in 6 to 17 seconds, did a calculation, refused to show its instructions, stopped joking when somebody mourned, and obeyed "dont roast me", "leave me alone", "forget me" and their opposites within about a second. A meme sent from the dashboard arrived. The test found three mistakes, all fixed: "@botname remember that…" only worked if the username began with "trustmebro", it went quiet after eight answers to one person in ten minutes (now 20), and "send a meme" was answered with a sticker. |
+| Railway, trial plan | Builds the `Dockerfile` in about 4 minutes and runs it in Amsterdam: Telegram, the AI, the content sources, video conversion and the small 500 MB disk work. It uses about 64 MB of memory and almost no processor time. From outside, a stranger could neither choose the password nor read anything. |
 | Inferway, `qwen/qwen4-35b-a3b-uncensored` | Works. A 12 message talk in the simulator: in character, refused to reveal its instructions, quiet when somebody mourned, answered Turkish in English. Answers took 5 to 30 seconds, because free requests wait in line. |
 | Inferway, `qwen/qwen4-35b-a3b` | Refused with "payment required". The bot does not use it. |
 | Memegen, JokeAPI, icanhazdadjoke, Useless Facts, xkcd | Work |
@@ -42,7 +43,7 @@ The simulator has the same 130 conversations under **Run a scenario** and **Run 
 ## Not tested
 
 - **A real group with several people, for days.** The real test was short and had one person in it. Posts at random times, videos and joining a conversation unasked were only seen against a pretend Telegram.
-- **Docker and Linux.** The files are there, but there was no Docker or Linux on the computer this was made on.
+- **Docker Compose and the systemd service.** The `Dockerfile` itself runs on Railway, but `docker-compose.yml` and `deploy/trustmebro.service` have not been tried.
 - **Gemini, Groq, OpenRouter, Mistral, GIPHY and Pixabay.** No keys were available. Their addresses, limits and model names come from their documentation.
 - **Looking at pictures and listening to voice messages with a real model.** Tested with a pretend one only.
 

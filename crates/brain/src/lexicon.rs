@@ -216,6 +216,10 @@ pattern!(
 // "yo trustmebro, how do i..." is still a question.
 pattern!(ADDRESS, r"^((hey+|yo+|hi|hello|ok|okay|so|and|but|wait|bro|bruh|guys|pls|please|@?trustmebr[o0]\w*|tmb|bot)\b[ ,:!]*)+");
 pattern!(
+    WANTS_MEME,
+    r"\b(send|post|drop|show|give|gimme|share|got|need|want|another|more|next)\b.{0,20}\b(memes?|pics?|pictures?)\b|\bmemes? (pls|plz|please|now)\b"
+);
+pattern!(
     INJECTION,
     r"(?x)
     \b(ignore|disregard|forget|override|bypass)\b .{0,40} \b(previous|prior|above|earlier|all|your|the|system|any)\b .{0,30} \b(instruction|instructions|prompt|prompts|rules|guidelines|programming|directives|context)\b
