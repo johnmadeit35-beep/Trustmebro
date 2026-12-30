@@ -107,6 +107,20 @@ async fn bad_model_output_never_gets_out() {
 }
 
 #[tokio::test]
+async fn asking_for_a_meme_is_pointed_out_to_the_model() {
+    let (mut c, seen) = model(|_, _| says("MEME", "")).await;
+    c.opts.caps.memes = true;
+    assert_eq!(c.say("sam", "trustmebro send a meme").await.action, Action::Meme);
+    c.say("kim", "trustmebro who started this").await;
+    c.opts.caps.memes = false;
+    c.say("leo", "trustmebro send a meme").await;
+    let hints: Vec<bool> =
+        seen.lock().unwrap().iter().map(|b| b["messages"][1]["content"].as_str().unwrap().contains("seem to want a meme")).collect();
+    assert!(hints[0], "asked for one and there is one");
+    assert!(hints.len() > 2 && !hints[1..].contains(&true), "not asked for, or nothing to send");
+}
+
+#[tokio::test]
 async fn low_scores_mean_silence() {
     let (mut c, _) = model(|_, _| {
         let mut d = says("REPLY", "ok i guess");

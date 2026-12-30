@@ -7,7 +7,7 @@ State of 31 December 2026, version 1.0.0, Windows 11.
 | Tests | What they cover | Result |
 |---|---|---|
 | Rust, single parts | classification, gate, style, safety, memory, duplicates, schedules, rules, encryption, downloads, private addresses, small disks, media, sticker files | 94 passed |
-| Rust, engine | whole decisions with a pretend model: consent, forgetting, fallbacks, manipulation, limits | 15 passed |
+| Rust, engine | whole decisions with a pretend model: consent, forgetting, fallbacks, manipulation, limits | 16 passed |
 | Conversations | 130 scripted talks in [simulations.txt](../crates/app/src/simulations.txt): jokes, arguments, sad moments, trick messages, spam, other languages, several people at once | 130 as expected |
 | Rust, whole program | joining a group, answering, wishes of members, restart, missing rights, dead model, wrong token, plans, rules, sign-in, live feed, backup and restore, against a pretend Telegram and a pretend AI | 7 passed |
 | Dashboard logic | the unit tests of the web app | 9 passed |
@@ -74,4 +74,4 @@ A script attacked a test copy: 12 tricks to leave the folder, 19 links and a fee
 
 **Running it**
 - One program per data folder. The bot is made for a handful of groups on one computer, not for thousands.
-- Behind a reverse proxy all visitors share one address, so wrong passwords from a stranger also slow down your own sign-in for up to 15 minutes.
+- Behind a reverse proxy without `TMB_BEHIND_PROXY=1` all visitors share one address, so wrong passwords from a stranger also slow down your own sign-in for up to 15 minutes.

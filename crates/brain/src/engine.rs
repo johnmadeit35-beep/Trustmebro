@@ -737,6 +737,9 @@ impl Brain {
             let facts = self.facts(&p).await?;
             let why = match trigger {
                 Trigger::Direct if p.claim.is_some() => "they spoke to you, and they contradict something they said earlier",
+                Trigger::Direct if p.class.wants_meme && actions.contains(&Action::Meme) => {
+                    "they spoke to you and seem to want a meme or picture. If they do, pick MEME, which sends one. A joke instead of it is a refusal"
+                }
                 Trigger::Direct => "they spoke to you",
                 Trigger::Rule => "the owner set up a rule that wants you to consider this one",
                 Trigger::Spontaneous if p.claim.is_some() => "they contradict something they said earlier",

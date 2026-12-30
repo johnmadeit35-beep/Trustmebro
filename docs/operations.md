@@ -53,7 +53,7 @@ Then open the domain, enter the setup code and choose the password. After that y
 
 A new account starts with a 30-day trial. When it ends, the bot stops until you choose the Free plan (or a paid one) under **Plans** and redeploy. Free includes $5 of usage a month, and the bot needs roughly $1 to $2 of it. It never sleeps there, because it asks Telegram for news all the time.
 
-Every push to `main` builds and starts the new version. The free plan has a 500 MB volume, so set **Settings → Space for media** to about 300 MB.
+Once Railway's GitHub app may see the repository (service → **Settings → Source**), every push to `main` builds and starts the new version. Without it, choose **Deploy latest commit** by hand. The free plan has a 500 MB volume, so set **Settings → Space for media** to about 300 MB.
 
 ## Linux server
 
