@@ -24,6 +24,7 @@ test('upload, duplicate check, approval and deletion', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
   await yes(page, 'Delete')
   await expect.poll(async () => (await all(page)).items.some((c: any) => c.title.startsWith('chaos') && c.status !== 'deleted')).toBe(false)
+  await settled(page)
   expect(bad).toEqual([])
 })
 

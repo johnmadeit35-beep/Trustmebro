@@ -54,10 +54,12 @@ function Plan({ item, onClose }: { item: Content | null; onClose: () => void }) 
 }
 
 function Details({ id, cats, onClose }: { id: number; cats: ContentPage['categories']; onClose: () => void }) {
-  const x = useApi<Detail>(`/api/content/${id}`)
-  return x.error ? <Failed error={x.error} /> : !x.data || x.data.id !== id ? <Skeleton className="h-96" /> : <Body key={id} c={x.data} cats={cats} onClose={onClose} again={() => void x.refetch()} />
+  // Once it is being deleted, live updates must not make this window ask for it again.
+  const [gone, setGone] = useState(false)
+  const x = useApi<Detail>(gone ? null : `/api/content/${id}`)
+  return x.error ? <Failed error={x.error} /> : !x.data || x.data.id !== id ? <Skeleton className="h-96" /> : <Body key={id} c={x.data} cats={cats} onClose={onClose} onGone={() => setGone(true)} again={() => void x.refetch()} />
 }
-function Body({ c, cats, onClose, again }: { c: Detail; cats: ContentPage['categories']; onClose: () => void; again: () => void }) {
+function Body({ c, cats, onClose, onGone, again }: { c: Detail; cats: ContentPage['categories']; onClose: () => void; onGone: () => void; again: () => void }) {
   const [act] = useAct()
   const [head, setHead] = useState(c.title)
   const [body, setBody] = useState(c.body)
@@ -66,9 +68,9 @@ function Body({ c, cats, onClose, again }: { c: Detail; cats: ContentPage['categ
   const set = (change: SetC, text?: string) => void act(() => edit([c.id], change), text).then(again)
   const remove = async () => {
     if (!(await confirm({ title: 'Delete this item?', body: 'The file is removed. Its fingerprint stays, so the same thing is not imported again.', yes: 'Delete', bad: true }))) return
-    // Closed first, or this window asks once more for an item that is gone.
-    onClose()
+    onGone()
     await act(() => send('POST', '/api/content/delete', { ids: [c.id] }, { sure: true }), 'Deleted')
+    onClose()
   }
   const facts = [c.width && `${c.width} × ${c.height}`, c.duration && span(c.duration), c.size > 0 && bytes(c.size), `added ${ago(c.created_at)}`].filter(Boolean).join(', ')
   return (

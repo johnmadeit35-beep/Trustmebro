@@ -57,9 +57,8 @@ function Details({ s, data, onClose, onSend }: { s: Sticker; data: StickerData; 
   const pack = data.packs.find((p) => p.id === s.pack_id)
   const remove = async () => {
     if (!(await confirm({ title: `Delete "${s.name}"?`, body: 'The file is removed from this computer. The bot stops using it in every group.', yes: 'Delete', bad: true }))) return
-    // Closed first, or this window asks once more for a sticker that is gone.
-    onClose()
     await act(() => send('POST', '/api/stickers/delete', { ids: [s.id] }, { sure: true }), 'Sticker deleted')
+    onClose()
   }
   return (
     <div className="flex flex-col gap-5">

@@ -6,10 +6,10 @@ State of 31 December 2026, version 1.0.0, Windows 11.
 
 | Tests | What they cover | Result |
 |---|---|---|
-| Rust, single parts | classification, gate, style, safety, memory, duplicates, schedules, rules, encryption, downloads, private addresses, small disks, media, sticker files | 94 passed |
-| Rust, engine | whole decisions with a pretend model: consent, forgetting, fallbacks, manipulation, limits | 16 passed |
+| Rust, single parts | classification, gate, style, safety, memory, duplicates, schedules, rules, encryption, downloads, private addresses, small disks, media, sticker files, judging transcripts, order of the listeners | 99 passed |
+| Rust, engine | whole decisions with a pretend model: consent, forgetting, fallbacks, manipulation, limits, words from recordings, invented facts | 21 passed |
 | Conversations | 130 scripted talks in [simulations.txt](../crates/app/src/simulations.txt): jokes, arguments, sad moments, trick messages, spam, other languages, several people at once | 130 as expected |
-| Rust, whole program | joining a group, answering, wishes of members, restart, missing rights, dead model, wrong token, plans, rules, sign-in, live feed, backup and restore, against a pretend Telegram and a pretend AI | 7 passed |
+| Rust, whole program | joining a group, answering, wishes of members, restart, missing rights, dead model, wrong token, plans, rules, sign-in, live feed, backup and restore, pictures, GIFs, videos, voices, private chats, broken files, dead services, against a pretend Telegram and a pretend AI | 12 passed |
 | Dashboard logic | the unit tests of the web app | 9 passed |
 | Browser | 70 tests in Chrome, against the finished `TrustMeBro.exe`: every page on a computer and on a phone, 50 jumps through the menu, buttons, sliders, dialogs, forms, uploads, themes, simulator, model battle, backup and restore, password, and the whole way to going live against a pretend Telegram. Any error in the console or failed request fails the test. | 70 passed |
 | `cargo fmt`, `cargo clippy -D warnings`, `tsc` | | clean |
