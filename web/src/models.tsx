@@ -1,4 +1,4 @@
-import { AudioLines, Cpu, Eye, Gauge, LifeBuoy, ScanSearch, Sparkles, type LucideIcon } from 'lucide-react'
+import { AudioLines, Cpu, Ear, Eye, Gauge, LifeBuoy, type LucideIcon, ScanSearch, Sparkles } from 'lucide-react'
 import { send, useAct } from './lib/api.ts'
 import type { Provider } from './lib/types.ts'
 import { Badge, Field, NumberInput, Select, Toggle } from './ui.tsx'
@@ -22,8 +22,9 @@ export type AiData = { providers: Provider[]; ai: Ai; roles: string[] }
 const ROLE: Record<string, { name: string; about: string; icon: LucideIcon }> = {
   primary: { name: 'Main model', about: 'Writes the replies and the jokes.', icon: Sparkles },
   fast: { name: 'Fast model', about: 'Quick decisions and the second look at risky replies.', icon: Gauge },
-  vision: { name: 'Vision model', about: 'Looks at pictures, when you allow it.', icon: Eye },
-  audio: { name: 'Audio model', about: 'Turns voice messages into text, when you allow it.', icon: AudioLines },
+  vision: { name: 'Vision model', about: 'Looks at pictures, GIFs, videos and stickers, when you allow it.', icon: Eye },
+  audio: { name: 'Audio model', about: 'Turns voices into text, when you allow it.', icon: AudioLines },
+  audio_backup: { name: 'Second audio model', about: 'Listens again when the first one is not sure.', icon: Ear },
   embed: { name: 'Embedding model', about: 'Finds memories by meaning instead of by word.', icon: ScanSearch },
   fallback: { name: 'Backup model', about: 'Steps in when the main model fails.', icon: LifeBuoy },
   local: { name: 'Local model', about: 'Runs on this computer. Nothing leaves it.', icon: Cpu },
@@ -55,8 +56,11 @@ export function AiEditor({ data }: { data: AiData }) {
         {data.roles.map((r) => {
           const { name, about, icon: I } = ROLE[r] ?? { name: r, about: '', icon: Sparkles }
           const cfg = ai.roles[r]
-          const auto = on.map((p) => p.defaults[r] && `${p.label}: ${p.defaults[r]}`).find(Boolean)
-          const options = on.flatMap((p) =>
+          const ears = r.startsWith('audio')
+          // The same order as in the program: services made for listening first, and some get nothing but recordings.
+          const able = ears ? [...on].sort((a, b) => +(a.kind === 'gemini') - +(b.kind === 'gemini')) : on.filter((p) => !p.hearing_only)
+          const auto = able.map((p) => p.defaults[r] && `${p.label}: ${p.defaults[r]}`).find(Boolean)
+          const options = able.flatMap((p) =>
             modelsOf(p).map((m) => ({ value: `${p.id}|${m}`, label: m, hint: `${p.label}${free(p, m) ? ', free' : ', paid'}`, disabled: ai.free_only && !free(p, m) })),
           )
           return (
@@ -74,7 +78,7 @@ export function AiEditor({ data }: { data: AiData }) {
                 }}
                 options={[{ value: '', label: 'Automatic', hint: auto ?? (on.length ? 'No provider offers one' : 'Add a provider first') }, ...options]}
               />
-              <Select label={`Reasoning of the ${name.toLowerCase()}`} disabled={!cfg || r === 'audio' || r === 'embed'} value={cfg?.effort ?? 'auto'} onChange={(effort) => cfg && setRole(r, { ...cfg, effort })} options={[['auto', 'Reasoning: auto'], ['none', 'No reasoning'], ['minimal', 'Minimal'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([value, label]) => ({ value, label }))} />
+              <Select label={`Reasoning of the ${name.toLowerCase()}`} disabled={!cfg || ears || r === 'embed'} value={cfg?.effort ?? 'auto'} onChange={(effort) => cfg && setRole(r, { ...cfg, effort })} options={[['auto', 'Reasoning: auto'], ['none', 'No reasoning'], ['minimal', 'Minimal'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([value, label]) => ({ value, label }))} />
             </div>
           )
         })}
@@ -96,11 +100,11 @@ export function AiEditor({ data }: { data: AiData }) {
         </div>
         <div>
           <h3 className="label mb-1">What may leave this computer</h3>
-          <Toggle label="Pictures" hint="Only when somebody talks to the bot about one." on={ai.see_images} onChange={(see_images) => save({ see_images })} />
+          <Toggle label="Pictures" hint="Only when the bot is about to answer or react to one." on={ai.see_images} onChange={(see_images) => save({ see_images })} />
           <Toggle label="Stickers" on={ai.see_stickers} onChange={(see_stickers) => save({ see_stickers })} />
           <Toggle label="GIFs" on={ai.see_gifs} onChange={(see_gifs) => save({ see_gifs })} />
-          <Toggle label="Videos" hint="A few still frames, not the whole video." on={ai.see_videos} onChange={(see_videos) => save({ see_videos })} />
-          <Toggle label="Voice messages" on={ai.hear_voice} onChange={(hear_voice) => save({ hear_voice })} />
+          <Toggle label="Videos" hint="A few still frames and the sound, not the whole video." on={ai.see_videos} onChange={(see_videos) => save({ see_videos })} />
+          <Toggle label="Voices" hint="Voice messages to everybody too, or the bot would not notice that it was called. Not from people who want to be left alone." on={ai.hear_voice} onChange={(hear_voice) => save({ hear_voice })} />
         </div>
       </div>
       {!on.length && <Badge tone="warn" className="self-start">No provider is connected yet</Badge>}

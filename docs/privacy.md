@@ -32,9 +32,21 @@ These answers never go to an AI model, and they also work while the bot is pause
 
 In **Memory Explorer → Members** you can make the bot *more* careful with somebody. Only that person can allow more again.
 
+## Pictures, videos and voices
+
+- **Pictures, GIFs, videos, stickers, songs** are only downloaded and looked at when he is about to answer: somebody showed it to him, asked about it, or he decided to react.
+- **Voice messages to the whole group** are listened to, because nobody knows before whether he was called. Voice messages that answer somebody else are not, and neither are those of people who told him to leave them alone.
+- The file goes to the AI service for eyes or ears and is deleted right after. What he saw or heard is kept as a short note in the chat's working memory, like a typed message, and expires with it. It never appears in the log.
+- The eyes are told not to say who a person is and nothing about their body.
+- The same file is not sent twice within six hours, but one chat never learns from the files of another.
+
+## Private chats
+
+He talks privately with you and with people from your groups. Strangers get one hint a day. A private chat is separate from every group: nothing from it is used there, and the dashboard shows neither the chat nor what it was about. "forget everything about me" works there too.
+
 ## Settings that matter
 
-- **What may leave this computer** (AI Providers): pictures, stickers, GIFs, videos and voice messages, each on its own.
+- **What may leave this computer** (AI Providers): pictures, stickers, GIFs, videos and voices, each on its own.
 - **Memory** (Groups): turn it off for a whole group.
 - **Only you may add the bot to groups** (Settings).
 - **Clean up** (Memory Explorer): deletes by group, kind or age.

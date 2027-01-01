@@ -492,7 +492,7 @@ pub async fn upkeep(w: Arc<World>) -> Result<()> {
         }
         let at = now();
         if minute.is_multiple_of(60) {
-            for (g, s) in groups::active(&w.db).await? {
+            for (g, s) in groups::everywhere(&w.db).await? {
                 let n = memory::sweep(&w.db, g.id, &s, at).await?;
                 if n.memories > 0 {
                     w.log(

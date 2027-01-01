@@ -2,48 +2,64 @@
 use crate::automation::{self, Did};
 use crate::events::Level;
 use crate::link::{Fail, Item as Out, Link, To};
+use crate::senses::{self, Able, Media};
+use crate::telegram::SENSES;
 use crate::world::World;
-use crate::{library, media, now, sources, studio};
+use crate::{library, now, sources, studio};
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use teloxide::types::ChatAction;
-use tmb_brain::engine::{Caps, Heard, Opts, Sent};
-use tmb_brain::providers::{Call, Role};
-use tmb_brain::{Action, GroupSettings, Incoming, Outcome, groups, rules, stickers, text};
+use tmb_brain::engine::{Caps, Heard, Opts, Sent, strip_label};
+use tmb_brain::providers::Role;
+use tmb_brain::{Action, GroupSettings, Incoming, Outcome, groups, rules, stickers};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-
-/// A file somebody posted. Nothing is downloaded until the bot decides it matters.
-#[derive(Clone, Debug)]
-pub struct Media {
-    pub kind: &'static str,
-    pub file_id: String,
-    pub size: usize,
-    pub seconds: u32,
-}
 
 #[derive(Clone, Debug)]
 pub struct Item {
     pub msg: Incoming,
     pub media: Option<Media>,
-    /// The picture the message replies to.
+    /// The file the message replies to.
     pub parent: Option<Media>,
     pub topic: Option<i32>,
     pub fresh: bool,
 }
 
+/// One message of a turn.
+pub struct Part {
+    pub heard: Heard,
+    pub msg: Incoming,
+    pub media: Option<Media>,
+    /// Whether its file was looked at, listened to, and whether that gave words.
+    pub seen: bool,
+    pub listened: bool,
+    pub words: bool,
+}
+
 /// Something that may get an answer once its author has stopped typing.
-struct Turn {
-    heard: Heard,
-    media: Option<Media>,
-    parent: Option<Media>,
+pub struct Turn {
+    /// What they sent in one go, oldest first. Never empty.
+    pub parts: Vec<Part>,
+    pub parent: Option<Media>,
     topic: Option<i32>,
     rule: bool,
     first: Instant,
     due: Instant,
+}
+impl Turn {
+    /// All of it, read as one message.
+    pub fn heard(&self) -> Heard {
+        self.parts.iter().map(|p| p.heard.clone()).reduce(Heard::merge).expect("a turn has a message")
+    }
+    fn direct(&self) -> bool {
+        self.parts.iter().any(|p| p.heard.direct)
+    }
+    fn media(&self) -> impl Iterator<Item = &Media> {
+        self.parts.iter().filter_map(|p| p.media.as_ref())
+    }
 }
 
 pub async fn run(w: Arc<World>, group: i64, mut rx: mpsc::Receiver<Item>) {
@@ -92,7 +108,7 @@ pub async fn run(w: Arc<World>, group: i64, mut rx: mpsc::Receiver<Item>) {
 async fn hear(w: &Arc<World>, item: Item, waiting: &mut VecDeque<Turn>, busy: bool) -> Result<()> {
     let group = item.msg.group;
     let (text, kind) = (item.msg.text.clone(), item.msg.kind.clone());
-    let Some(h) = w.brain.hear(item.msg).await? else { return Ok(()) };
+    let Some(h) = w.brain.hear(item.msg.clone()).await? else { return Ok(()) };
     if h.suggested.is_some() {
         w.log(
             Level::Info,
@@ -106,7 +122,7 @@ async fn hear(w: &Arc<World>, item: Item, waiting: &mut VecDeque<Turn>, busy: bo
     }
     if h.turned_serious {
         w.log(Level::Info, "AI", Some(group), "The conversation turned serious. Jokes are off for a while", Value::Null).await;
-        waiting.retain(|t| t.heard.direct);
+        waiting.retain(Turn::direct);
     }
     if let Some(v) = h.feedback {
         w.log(Level::Debug, "AI", Some(group), if v > 0.0 { "A member liked that" } else { "A member did not like that" }, Value::Null)
@@ -116,59 +132,74 @@ async fn hear(w: &Arc<World>, item: Item, waiting: &mut VecDeque<Turn>, busy: bo
         return Ok(());
     }
     if let Some(a) = h.answer.clone() {
-        // Memory and boundary requests are handled here, without any model, even while the bot is paused.
-        w.log(Level::Info, "MEMORY", Some(group), "Answered a memory or privacy request", Value::Null).await;
-        w.core.hub.changed("memories");
-        let to = To { chat: group, reply_to: Some(h.msg.tg_id), topic: item.topic };
-        w.link.acting(to, ChatAction::Typing).await;
-        w.nap(1).await;
-        match w.link.send(to, Out::Text(&a)).await {
-            Ok((tg, _)) => drop(
-                w.brain
-                    .record(Sent {
-                        group,
-                        tg_id: tg,
-                        at: now(),
-                        kind: "reply",
-                        origin: "direct",
-                        text: &a,
-                        target_user: Some(h.msg.user_id),
-                        reply_to: Some(h.msg.tg_id),
-                        ..Default::default()
-                    })
-                    .await?,
-            ),
-            Err(f) => w.failed(group, "a reply", &f).await,
-        }
-        return Ok(());
+        return request(w, &h, &a, item.topic).await;
     }
     let ev = rules::Event::Message { text, to_bot: h.direct, reply_to_bot: h.reply_to_bot, media: (kind != "text").then_some(kind) };
-    let rule = match automation::on_message(w, group, ev, &h, item.topic).await? {
+    // Rules are written for groups.
+    let private = group > 0 && groups::load(&w.db, group).await?.is_some_and(|(g, _)| g.private());
+    let rule = match if private { Did::Nothing } else { automation::on_message(w, group, ev, &h, item.topic).await? } {
         Did::Silent | Did::Acted => return Ok(()),
         Did::Reply => true,
         Did::Nothing => false,
     };
     let now = Instant::now();
     let wait = Duration::from_millis(if h.direct { 1200 } else { 2500 });
-    if let Some(t) = waiting.iter_mut().find(|t| t.heard.msg.user_id == h.msg.user_id && t.topic == item.topic) {
+    let (direct, user) = (h.direct, h.msg.user_id);
+    // A voice message to everybody may turn out to be for the bot. Nobody knows before listening.
+    let open = item.media.as_ref().is_some_and(Media::speaks) && !item.msg.to_other;
+    let part = Part { heard: h, msg: item.msg, media: item.media, seen: false, listened: false, words: false };
+    if let Some(t) = waiting.iter_mut().find(|t| t.parts[0].msg.user_id == user && t.topic == item.topic) {
         // The same person kept typing. Join the lines, but never wait longer than six seconds in total.
-        t.heard = t.heard.clone().merge(h);
-        t.media = item.media.or(t.media.take());
+        t.parts.push(part);
         t.parent = item.parent.or(t.parent.take());
         t.rule |= rule;
         t.due = (now + wait).min(t.first + Duration::from_secs(6));
         return Ok(());
     }
-    if !h.direct && !rule && (busy || waiting.iter().any(|t| t.heard.direct)) {
+    if !direct && !rule && !open && (busy || waiting.iter().any(Turn::direct)) {
         return Ok(()); // Somebody else is being answered. Unasked remarks can wait for another day.
     }
     if waiting.len() >= 4 {
-        match waiting.iter().position(|t| !t.heard.direct) {
+        match waiting.iter().position(|t| !t.direct()) {
             Some(i) => drop(waiting.remove(i)),
             None => return Ok(()),
         }
     }
-    waiting.push_back(Turn { heard: h, media: item.media, parent: item.parent, topic: item.topic, rule, first: now, due: now + wait });
+    waiting.push_back(Turn { parts: vec![part], parent: item.parent, topic: item.topic, rule, first: now, due: now + wait });
+    Ok(())
+}
+
+/// Memory and boundary requests are answered without any model, even while the bot is paused.
+async fn request(w: &Arc<World>, h: &Heard, answer: &str, topic: Option<i32>) -> Result<()> {
+    w.log(Level::Info, "MEMORY", Some(h.msg.group_id), "Answered a memory or privacy request", Value::Null).await;
+    w.core.hub.changed("memories");
+    plain(w, h, answer, topic).await
+}
+
+/// Sends a ready-made answer to somebody who spoke to him.
+async fn plain(w: &Arc<World>, h: &Heard, words: &str, topic: Option<i32>) -> Result<()> {
+    let group = h.msg.group_id;
+    let to = To { chat: group, reply_to: Some(h.msg.tg_id), topic };
+    w.link.acting(to, ChatAction::Typing).await;
+    w.nap(1).await;
+    match w.link.send(to, Out::Text(words)).await {
+        Ok((tg, _)) => drop(
+            w.brain
+                .record(Sent {
+                    group,
+                    tg_id: tg,
+                    at: now(),
+                    kind: "reply",
+                    origin: "direct",
+                    text: words,
+                    target_user: Some(h.msg.user_id),
+                    reply_to: Some(h.msg.tg_id),
+                    ..Default::default()
+                })
+                .await?,
+        ),
+        Err(f) => w.failed(group, "a reply", &f).await,
+    }
     Ok(())
 }
 
@@ -222,12 +253,30 @@ impl World {
 }
 
 async fn answer(w: &Arc<World>, mut t: Turn) -> Result<()> {
-    let group = t.heard.msg.group_id;
+    let group = t.parts[0].msg.group;
     let Some((g, s)) = groups::load(&w.db, group).await? else { return Ok(()) };
     let mut opts = w.opts(&g, &s).await?;
     opts.rule = t.rule;
     let began = Instant::now();
-    let mut plan = w.brain.consider(&t.heard, now(), &opts).await?;
+    let able = Able::now(w).await?;
+    let paused = groups::is_paused(g.paused, now()) || groups::is_paused(tmb_brain::db::get(&w.db, "paused").await?, now());
+    let shy = tmb_brain::memory::member(&w.db, group, t.parts[0].msg.user_id).await?.is_some_and(|m| m.contact == "none");
+    if !t.direct() && !paused && !shy && t.media().any(|m| m.speaks() && able.hears(m)) && w.core.ai.roomy(Role::Audio).await {
+        if !g.told {
+            return tell(w, group, t.topic).await;
+        }
+        let missed = senses::perceive(w, group, &mut t, &able, true).await?;
+        if missed.is_some() && strip_label(&t.heard().msg.text).is_empty() {
+            return Ok(());
+        }
+    }
+    let mut heard = t.heard();
+    if let Some(a) = heard.answer.clone() {
+        return request(w, &heard, &a, t.topic).await;
+    }
+    // Whoever speaks to him gets an answer, even if it is that he could not open the file.
+    opts.caps.sees = t.direct() || t.media().any(|m| able.any(m));
+    let mut plan = w.brain.consider(&heard, now(), &opts).await?;
     if let tmb_brain::gate::Gate::Silent(why) = &plan.gate {
         w.log(Level::Debug, "SKIP", Some(group), capital(why), Value::Null).await;
         return Ok(());
@@ -235,16 +284,31 @@ async fn answer(w: &Arc<World>, mut t: Turn) -> Result<()> {
     let to = To { chat: group, reply_to: None, topic: t.topic };
     let _typing = plan.direct.then(|| Typing::start(w, to, ChatAction::Typing));
     // Only now, with a reason to answer, is anybody's file looked at.
-    if look(w, group, &mut t).await? {
+    if t.media().next().is_some() || t.parent.is_some() && plan.direct {
+        if !g.told && !plan.direct {
+            return tell(w, group, t.topic).await;
+        }
+        let missed = senses::perceive(w, group, &mut t, &able, false).await?;
+        heard = t.heard();
+        if let Some(a) = heard.answer.clone() {
+            return request(w, &heard, &a, t.topic).await;
+        }
+        if let Some((kind, why)) = missed.filter(|_| strip_label(&heard.msg.text).is_empty()) {
+            // There is nothing else to go on, so he says so instead of making something up.
+            if !heard.direct {
+                return Ok(());
+            }
+            return plain(w, &heard, &w.brain.excuse(group, kind, why).await?, t.topic).await;
+        }
         opts.always_roll = true;
-        plan = w.brain.consider(&t.heard, now(), &opts).await?;
+        plan = w.brain.consider(&heard, now(), &opts).await?;
         if !plan.go() {
             return Ok(());
         }
     }
     let direct = plan.direct;
     let out = w.brain.speak(plan, &opts).await?;
-    evaluated(w, &out).await;
+    evaluated(w, &out, g.private()).await;
     if out.action.silent() {
         return Ok(());
     }
@@ -273,17 +337,32 @@ async fn answer(w: &Arc<World>, mut t: Turn) -> Result<()> {
     Ok(())
 }
 
+/// Groups from before he could see and hear. Nobody's file goes to an AI service unasked until they know.
+async fn tell(w: &Arc<World>, group: i64, topic: Option<i32>) -> Result<()> {
+    match w.link.send(To { chat: group, reply_to: None, topic }, Out::Text(SENSES)).await {
+        Ok((tg, _)) => {
+            sqlx::query("UPDATE groups SET told = 1 WHERE id = ?").bind(group).execute(&w.db).await?;
+            let sent = Sent { group, tg_id: tg, at: now(), kind: "intro", origin: "intro", text: SENSES, ..Default::default() };
+            w.brain.record(sent).await?;
+            w.log(Level::Info, "GROUP", Some(group), "Told the group that he can see and hear now", Value::Null).await;
+        }
+        Err(f) => w.failed(group, "the notice about eyes and ears", &f).await,
+    }
+    Ok(())
+}
+
 fn capital(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-/// One line per decision. The words that were said stay out of the log.
-async fn evaluated(w: &World, o: &Outcome) {
+/// One line per decision. The words that were said stay out of the log, and so does what a private chat was about.
+async fn evaluated(w: &World, o: &Outcome, private: bool) {
+    let (topic, summary) = if private { ("", "private chat") } else { (o.topic.as_str(), o.summary.as_str()) };
     let data = json!({
         "decision": o.decision_id, "action": o.action, "trigger": o.trigger, "confidence": o.confidence, "relevance": o.relevance, "humor": o.humor,
-        "risk": o.risk, "topic": o.topic, "mood": o.mood, "provider": o.provider, "model": o.model, "latency_ms": o.latency_ms,
-        "tokens": o.tokens_in + o.tokens_out, "offline": o.offline, "summary": o.summary,
+        "risk": o.risk, "topic": topic, "mood": o.mood, "provider": o.provider, "model": o.model, "latency_ms": o.latency_ms,
+        "tokens": o.tokens_in + o.tokens_out, "offline": o.offline, "summary": summary,
     });
     if o.fallback {
         w.log(Level::Warning, "PROVIDER", Some(o.group), format!("Fallback activated, {} answered", o.provider), Value::Null).await;
@@ -292,7 +371,7 @@ async fn evaluated(w: &World, o: &Outcome) {
         w.log(Level::Warning, "PROVIDER", Some(o.group), format!("No provider answered: {e}"), Value::Null).await;
     }
     if o.action.silent() {
-        w.log(Level::Info, "SKIP", Some(o.group), format!("Stayed silent: {}", o.summary), data).await;
+        w.log(Level::Info, "SKIP", Some(o.group), format!("Stayed silent: {summary}"), data).await;
     } else {
         let by = if o.offline { "the scripted model" } else { o.model.as_str() };
         w.log(
@@ -305,73 +384,6 @@ async fn evaluated(w: &World, o: &Outcome) {
         .await;
         if let Some(s) = &o.sticker {
             w.log(Level::Info, "STICKER", Some(o.group), format!("{} sticker selected", s.collection), Value::Null).await;
-        }
-    }
-}
-
-/// Looks at a picture, a few frames or listens to a voice message, if the owner allows it and a provider can.
-/// Returns whether the message now says more than before.
-async fn look(w: &Arc<World>, group: i64, t: &mut Turn) -> Result<bool> {
-    let ai = w.core.ai.settings().await?;
-    // A question about somebody else's picture is about that picture.
-    let Some(m) = t.media.clone().or_else(|| t.parent.clone().filter(|_| t.heard.direct)) else { return Ok(false) };
-    let own = t.media.is_some();
-    let allowed = match m.kind {
-        "photo" => ai.see_images,
-        "sticker" => ai.see_stickers,
-        "gif" => ai.see_gifs,
-        "video" => ai.see_videos,
-        "voice" => ai.hear_voice,
-        _ => false,
-    };
-    let role = if m.kind == "voice" { Role::Audio } else { Role::Vision };
-    if !allowed || w.offline().await? || !w.core.ai.available(role).await || m.size > 15 << 20 || m.seconds > 180 {
-        return Ok(false);
-    }
-    let seen: Result<Option<String>> = async {
-        let bytes = w.link.download(&m.file_id, 15 << 20).await?;
-        if m.kind == "voice" {
-            let r = w.core.ai.transcribe(&bytes, Call { world: &w.db, at: now(), group: Some(group), only: None }).await?;
-            return Ok(Some(text::clean(&r.text, 600)).filter(|s| !s.is_empty()));
-        }
-        let frames = match media::sniff(&bytes) {
-            Some(k) if k.is_image() => vec![tokio::task::spawn_blocking(move || media::jpeg(&media::decode(&bytes)?, 1024, 82)).await??],
-            Some(k) if k.is_clip() => {
-                let f = w.core.media.temp("in");
-                tokio::fs::write(&f.0, bytes).await?;
-                let d = w.core.media.probe(&f.0).await?.duration;
-                w.core.media.frames(&f.0, d, 4, 640).await?
-            }
-            _ => return Ok(None),
-        };
-        w.brain.describe(group, m.kind, frames, now()).await
-    }
-    .await;
-    match seen {
-        Ok(Some(s)) => {
-            w.log(
-                Level::Info,
-                "MEDIA",
-                Some(group),
-                format!("Looked at a {} because it mattered for a reply", if m.kind == "photo" { "picture" } else { m.kind }),
-                Value::Null,
-            )
-            .await;
-            if m.kind == "voice" && own {
-                let next = tmb_brain::classify::classify(&s);
-                t.heard.class = next;
-            }
-            if own {
-                w.brain.note_media(&mut t.heard, &s).await?;
-            } else {
-                t.heard.msg.text = format!("[about a {}: {}] {}", m.kind, s.replace(['[', ']'], ""), t.heard.msg.text);
-            }
-            Ok(true)
-        }
-        Ok(None) => Ok(false),
-        Err(e) => {
-            w.log(Level::Debug, "MEDIA", Some(group), format!("Could not look at a {}: {e:#}", m.kind), Value::Null).await;
-            Ok(false)
         }
     }
 }

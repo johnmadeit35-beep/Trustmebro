@@ -67,6 +67,7 @@ struct ProviderReq {
     base_url: Option<String>,
     key: Option<String>,
     enabled: Option<bool>,
+    hearing_only: Option<bool>,
     free_models: Option<Vec<String>>,
     rpm: Option<i64>,
     rpd: Option<i64>,
@@ -101,8 +102,8 @@ async fn edit(State(app): S, Path(id): Path<i64>, Json(p): Json<ProviderReq>) ->
         Some(k) => (Some(ai.vault.seal(k)?), tmb_brain::secrets::mask(k)),
         None => (old.key_enc, old.key_hint),
     };
-    sqlx::query("UPDATE providers SET label = ?, base_url = ?, key_enc = ?, key_hint = ?, enabled = ?, free_models = ?, rpm = ?, rpd = ?, daily_tokens = ?, timeout_s = ? WHERE id = ?")
-        .bind(p.label.map(|l| text::clean(&l, 40)).filter(|l| !l.is_empty()).unwrap_or(old.label)).bind(base).bind(enc).bind(hint).bind(p.enabled.unwrap_or(old.enabled))
+    sqlx::query("UPDATE providers SET label = ?, base_url = ?, key_enc = ?, key_hint = ?, enabled = ?, hearing_only = ?, free_models = ?, rpm = ?, rpd = ?, daily_tokens = ?, timeout_s = ? WHERE id = ?")
+        .bind(p.label.map(|l| text::clean(&l, 40)).filter(|l| !l.is_empty()).unwrap_or(old.label)).bind(base).bind(enc).bind(hint).bind(p.enabled.unwrap_or(old.enabled)).bind(p.hearing_only.unwrap_or(old.hearing_only))
         .bind(json!(p.free_models.map(models).unwrap_or(old.free_models)).to_string())
         .bind(p.rpm.unwrap_or(old.rpm).clamp(0, 10_000)).bind(p.rpd.unwrap_or(old.rpd).max(0)).bind(p.daily_tokens.unwrap_or(old.daily_tokens).max(0)).bind(p.timeout_s.unwrap_or(old.timeout_s).clamp(5, 300)).bind(id).execute(&ai.db).await?;
     ai.reset(id);
@@ -217,7 +218,7 @@ async fn benchmark(State(app): S, Json(b): Json<Bench>) -> R {
         let p = ai.get(m.provider).await?;
         let mut runs = vec![];
         for (name, system, user, max) in tasks {
-            let wait = ai.wait_for(m.provider).await?;
+            let wait = ai.wait_for(m.provider, &m.model).await?;
             if wait > 65 {
                 runs.push(json!({"task": name, "error": format!("paused for {wait} seconds")}));
                 continue;

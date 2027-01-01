@@ -14,6 +14,7 @@ pub mod link;
 pub mod media;
 pub mod net;
 pub mod originals;
+pub mod senses;
 pub mod sim;
 pub mod sources;
 pub mod studio;

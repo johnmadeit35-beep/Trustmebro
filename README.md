@@ -34,6 +34,7 @@ One Rust program contains everything: the bot, the brain, the scheduler, the sim
 
 - **Talks like a member, not like an assistant.** Lower case, no full stops or commas, short, English only. The style is enforced by code, not only by the prompt.
 - **Knows when to shut up.** Every message goes through a decision: reply, sticker, reaction, meme, or silence. Serious conversations switch the jokes off.
+- **Sees and hears.** Pictures, GIFs, videos, memes, stickers and voice messages, in groups and in private chats. He reacts to what is in them instead of describing it. English, Turkish and Arabic work very well, Kurdish as well as free services allow.
 - **Entertains by itself.** Videos, pictures and jokes come at random intervals that you set, with quiet hours, and never twice the same.
 - **Learns the group, not the people.** It learns which kind of humor lands. It keeps no profile and no ranking of members, and remembers something personal only after that person agreed.
 - **Costs nothing by default.** Free-only mode blocks every model that is not on a provider's free list. Several providers can take over from each other, and scripted lines take over when none is available.

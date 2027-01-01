@@ -243,7 +243,7 @@ async fn sticker_file(State(app): S, Path(id): Path<i64>, req: Request) -> R<Res
     Ok(([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "private, max-age=86400")], raw).into_response())
 }
 async fn sticker_history(State(app): S, Path(id): Path<i64>) -> R {
-    let rows: Vec<(i64, String, String, f64)> = sqlx::query_as("SELECT x.at, g.title, x.origin, x.score FROM sent x JOIN groups g ON g.id = x.group_id WHERE x.sticker_id = ? ORDER BY x.at DESC LIMIT 50").bind(id).fetch_all(&app.world().db).await?;
+    let rows: Vec<(i64, String, String, f64)> = sqlx::query_as("SELECT x.at, g.title, x.origin, x.score FROM sent x JOIN groups g ON g.id = x.group_id WHERE g.kind <> 'private' AND x.sticker_id = ? ORDER BY x.at DESC LIMIT 50").bind(id).fetch_all(&app.world().db).await?;
     Ok(Json(json!(rows.iter().map(|r| json!({"at": r.0, "group": r.1, "origin": r.2, "score": r.3})).collect::<Vec<_>>())))
 }
 
@@ -314,7 +314,7 @@ async fn list(State(app): S, Query(f): Query<Find>) -> R {
 async fn detail(State(app): S, Path(id): Path<i64>) -> R {
     let w = app.world();
     let c = library::get(&w.db, id).await?;
-    let sent: Vec<(i64, i64, String, String, f64)> = sqlx::query_as("SELECT x.at, x.group_id, g.title, x.origin, x.score FROM sent x JOIN groups g ON g.id = x.group_id WHERE x.content_id = ? ORDER BY x.at DESC LIMIT 60").bind(id).fetch_all(&w.db).await?;
+    let sent: Vec<(i64, i64, String, String, f64)> = sqlx::query_as("SELECT x.at, x.group_id, g.title, x.origin, x.score FROM sent x JOIN groups g ON g.id = x.group_id WHERE g.kind <> 'private' AND x.content_id = ? ORDER BY x.at DESC LIMIT 60").bind(id).fetch_all(&w.db).await?;
     let source: Option<String> =
         sqlx::query_scalar("SELECT name FROM sources WHERE id = ?").bind(c.source_id).fetch_optional(&w.db).await?;
     let mut v = item(&c);

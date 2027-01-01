@@ -1,6 +1,6 @@
 //! Ties everything together: builds the parts, switches between demo and production, starts and stops.
 use crate::auth::Auth;
-use crate::config::{Config, var};
+use crate::config::{Config, flag, var};
 use crate::events::{Hub, Level};
 use crate::media::{Media, sha256};
 use crate::net::Net;
@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tmb_brain::db;
-use tmb_brain::providers::Providers;
+use tmb_brain::providers::{Providers, Role, RoleCfg};
 use tmb_brain::secrets::Vault;
 use tokio_util::sync::CancellationToken;
 
@@ -47,10 +47,12 @@ impl App {
         std::fs::remove_dir_all(cfg.data.join("tmp")).ok();
         let app_db = db::open(&cfg.data.join("app.db")).await?;
         let ai = Providers::new(app_db.clone(), Vault::open(&cfg.data.join("secret.key"))?)?;
+        let mut media = Media::new(&cfg.home, &cfg.data)?;
+        media.keep = !cfg.delete_temp;
         let core = Arc::new(Core {
             hub: Hub::new(app_db.clone()),
             net: Net::new(cfg.allow_private, &cfg.contact)?,
-            media: Media::new(&cfg.home, &cfg.data)?,
+            media,
             meter: Meter::new(&cfg.data),
             started: now(),
             db: app_db.clone(),
@@ -253,10 +255,11 @@ async fn import_env(core: &Core) -> Result<()> {
         }
         db::put(&core.db, "telegram", &t).await?;
     }
+    let mut added: HashMap<&str, i64> = HashMap::new();
     for (name, url, kind) in [
         ("QWEN_API_KEY", "QWEN_BASE_URL", "inferway"),
         ("GEMINI_API_KEY", "", "gemini"),
-        ("GROQ_API_KEY", "", "groq"),
+        ("GROQ_API_KEY", "GROQ_BASE_URL", "groq"),
         ("OPENROUTER_API_KEY", "", "openrouter"),
         ("MISTRAL_API_KEY", "", "mistral"),
     ] {
@@ -269,9 +272,74 @@ async fn import_env(core: &Core) -> Result<()> {
             .bind(tmb_brain::secrets::mask(&key))
             .execute(&core.db)
             .await?;
-        if let Err(e) = core.ai.add(kind, None, base.as_deref(), Some(&key)).await {
-            tracing::warn!("{name} could not be used: {e:#}");
+        match core.ai.add(kind, None, base.as_deref(), Some(&key)).await {
+            Ok(id) => drop(added.insert(name, id)),
+            Err(e) => tracing::warn!("{name} could not be used: {e:#}"),
         }
     }
+    let list = core.ai.list().await?;
+    let mut ai = core.ai.settings().await?;
+
+    // Eyes: an own service if one is given, otherwise whoever offers that model already.
+    let (key, model) = (fresh("VISION_API_KEY"), fresh("VISION_MODEL"));
+    let own = match &key {
+        Some(k) => {
+            let base = var("VISION_BASE_URL").or(var("QWEN_BASE_URL"));
+            let kind = if base.as_deref().is_none_or(|b| b.contains("inferway")) { "inferway" } else { "custom" };
+            sqlx::query("DELETE FROM providers WHERE label = 'Eyes'").execute(&core.db).await?;
+            core.ai
+                .add(kind, Some("Eyes"), base.as_deref(), Some(k))
+                .await
+                .inspect_err(|e| tracing::warn!("VISION_API_KEY could not be used: {e:#}"))
+                .ok()
+        }
+        None => None,
+    };
+    if let (Some(id), Some(m)) = (own, var("VISION_MODEL")) {
+        // Naming a model for an own service is the owner's decision to use it, whatever it costs there.
+        sqlx::query("UPDATE providers SET free_models = json_insert(free_models, '$[#]', ?) WHERE id = ? AND kind = 'custom'")
+            .bind(m)
+            .bind(id)
+            .execute(&core.db)
+            .await?;
+    }
+    if let Some(wanted) = model.or_else(|| own.and(var("VISION_MODEL"))) {
+        let p = match own {
+            Some(id) => vec![core.ai.get(id).await?],
+            None => list.iter().filter(|p| p.enabled && !p.hearing_only).cloned().collect(),
+        };
+        // Services put the maker in front of the name: qwen/qwen4-35b instead of qwen4-35b.
+        let named = |m: &&String| **m == wanted || m.rsplit('/').next() == Some(wanted.as_str());
+        match p
+            .iter()
+            .find_map(|p| p.free_models.iter().chain(&p.models).find(named).map(|m| (p.id, m.clone())))
+            .or(own.map(|id| (id, wanted.clone())))
+        {
+            Some((provider, model)) => drop(ai.roles.insert(Role::Vision, RoleCfg { provider, model, effort: "auto".into() })),
+            None => tracing::warn!("no AI provider offers the VISION_MODEL {wanted}, so the suggested one is used"),
+        }
+    }
+    // Ears.
+    for (name, role) in [("GROQ_WHISPER_MODEL", Role::Audio), ("GROQ_WHISPER_FALLBACK_MODEL", Role::AudioBackup)] {
+        let new = fresh(name);
+        let Some(provider) = added.get("GROQ_API_KEY").copied().or(list.iter().find(|p| p.kind == "groq").map(|p| p.id)) else { continue };
+        if let Some(model) = new.or_else(|| added.get("GROQ_API_KEY").and(var(name))) {
+            ai.roles.insert(role, RoleCfg { provider, model, effort: "auto".into() });
+        }
+    }
+    if fresh("GEMINI_ONLY_FOR_HEARING").is_some() || added.contains_key("GEMINI_API_KEY") {
+        let only = flag("GEMINI_ONLY_FOR_HEARING").unwrap_or(false);
+        sqlx::query("UPDATE providers SET hearing_only = ? WHERE kind = 'gemini'").bind(only).execute(&core.db).await?;
+    }
+    let mut switch = |name: &str, to: &mut [&mut bool]| {
+        if fresh(name).is_some() {
+            to.iter_mut().for_each(|x| **x = flag(name).unwrap_or(false));
+        }
+    };
+    switch("ENABLE_VISION", &mut [&mut ai.see_images, &mut ai.see_stickers]);
+    switch("ENABLE_GIF_ANALYSIS", &mut [&mut ai.see_gifs]);
+    switch("ENABLE_VIDEO_ANALYSIS", &mut [&mut ai.see_videos]);
+    switch("ENABLE_AUDIO_TRANSCRIPTION", &mut [&mut ai.hear_voice]);
+    db::put(&core.db, "ai", &ai).await?;
     db::put(&core.db, "env_seen", &seen).await
 }

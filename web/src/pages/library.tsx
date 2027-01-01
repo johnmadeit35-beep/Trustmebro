@@ -66,8 +66,9 @@ function Body({ c, cats, onClose, again }: { c: Detail; cats: ContentPage['categ
   const set = (change: SetC, text?: string) => void act(() => edit([c.id], change), text).then(again)
   const remove = async () => {
     if (!(await confirm({ title: 'Delete this item?', body: 'The file is removed. Its fingerprint stays, so the same thing is not imported again.', yes: 'Delete', bad: true }))) return
-    await act(() => send('POST', '/api/content/delete', { ids: [c.id] }, { sure: true }), 'Deleted')
+    // Closed first, or this window asks once more for an item that is gone.
     onClose()
+    await act(() => send('POST', '/api/content/delete', { ids: [c.id] }, { sure: true }), 'Deleted')
   }
   const facts = [c.width && `${c.width} × ${c.height}`, c.duration && span(c.duration), c.size > 0 && bytes(c.size), `added ${ago(c.created_at)}`].filter(Boolean).join(', ')
   return (

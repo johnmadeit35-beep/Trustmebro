@@ -100,6 +100,8 @@ pub struct World {
     pub problem: Mutex<String>,
     /// Wakes the scheduler early after the owner changed something.
     pub kick: Notify,
+    /// What was seen and heard in the last hours, so the same file is not looked at twice.
+    pub senses: crate::senses::Recent,
     workers: Mutex<HashMap<i64, mpsc::Sender<Item>>>,
 }
 
@@ -130,6 +132,7 @@ impl World {
             online: AtomicBool::new(false),
             problem: Mutex::default(),
             kick: Notify::new(),
+            senses: Default::default(),
             workers: Mutex::default(),
         });
         library::first_run(&w).await.context("the database could not be prepared")?;

@@ -10,6 +10,14 @@ static GENERIC: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid pattern")
 });
 
+/// A friend who looked at a picture does not talk like a file viewer.
+static MACHINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"\b((the|this|that|your) (image|picture|photo|video|clip|gif|audio|recording|voice message) (shows|depicts|contains|features|captures|appears|seems to (show|be))|in (the|this) (image|photo|picture|video|clip|recording) (i|we|there|you can)|(analy[sz](ed|ing)|processing|transcribing) (the|your|this)|transcri(ption|bed)|(vision|language) model|speech recognition|(objects?|faces?|speech|audio|text) detected)\b",
+    )
+    .expect("valid pattern")
+});
+
 /// Phrases that stop being funny when repeated.
 const CATCH: [&str; 12] = [
     "trust me",
@@ -42,6 +50,10 @@ pub fn judge(c: Check<'_>) -> Result<(), &'static str> {
     }
     if GENERIC.is_match(&n) {
         return Err("sounded like customer support");
+    }
+    // Somebody may ask for the exact words of a recording.
+    if MACHINE.is_match(&n) && !norm(c.asked).contains("transcri") {
+        return Err("sounded like a machine describing a file");
     }
     if !text::is_english(c.reply) {
         return Err("not in English");
@@ -82,6 +94,9 @@ mod tests {
         assert!(j("the enemy team appreciates your service", "x", &["the enemy team appreciate your service"]).is_err());
         assert!(j("thats crazy", "x", &["crazy how that works"]).is_err());
         assert!(j("excellent question", "who invited this bot", &[]).is_err());
+        assert!(j("the image shows a cat on a chair", "", &[]).is_err() && j("im analyzing your picture", "", &[]).is_err());
+        assert!(j("i have transcribed your audio", "", &[]).is_err());
+        assert!(j("why does he look so angry", "", &[]).is_ok() && j("sarcasm detected", "", &[]).is_ok());
         assert!(j("interesting", "anyone awake", &["ok", "nah"]).is_ok());
         assert!(j("that queue has seen things", "i lost again", &["my lawyer said no"]).is_ok());
     }

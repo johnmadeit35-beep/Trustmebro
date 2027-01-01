@@ -387,6 +387,7 @@ impl Sim {
             kind: kind.into(),
             reply_to: s.reply_to.filter(|_| parent.is_some()),
             at: m.now,
+            ..Default::default()
         };
         let file = s.file.filter(|f| self.files.join(f).is_file() && !f.contains(['/', '\\']));
         let mut h = self.brain.hear(msg).await?.ok_or_else(|| anyhow!("this message could not be stored"))?;
@@ -421,7 +422,7 @@ impl Sim {
                 && o.caps.sees
             {
                 let bytes = tokio::fs::read(self.files.join(f)).await?;
-                if let Some(seen) = self.brain.describe(group, "photo", vec![bytes], m.now).await.unwrap_or(None) {
+                if let Ok(seen) = self.brain.describe(group, "photo", "", vec![bytes], m.now).await {
                     self.brain.note_media(&mut h, &seen).await?;
                     data["seen"] = json!(seen);
                 }
@@ -1006,7 +1007,7 @@ impl Sim {
                 used = sqlx::query_scalar("SELECT count(*) FROM usage WHERE group_id = ?").bind(group).fetch_one(&self.db).await?;
                 quiet_ai = used >= q.budget.clamp(0, 1000);
                 if !quiet_ai && let Some(p) = q.provider {
-                    self.pace(p, stop).await?;
+                    self.pace(p, &q.model, stop).await?;
                 }
             }
             let tweak = |o: &mut Opts| {
@@ -1057,9 +1058,9 @@ impl Sim {
     }
 
     /// Waits for a free slot below the provider's limit per minute.
-    async fn pace(&self, provider: i64, stop: &CancellationToken) -> Result<()> {
+    async fn pace(&self, provider: i64, model: &str, stop: &CancellationToken) -> Result<()> {
         loop {
-            let secs = self.core.ai.wait_for(provider).await?;
+            let secs = self.core.ai.wait_for(provider, model).await?;
             if secs == 0 {
                 return Ok(());
             }
@@ -1121,7 +1122,7 @@ impl Sim {
                 let group = self.create("battle", json!({}), Some("battle")).await?;
                 let mut m = Meta { now: start, offline: x.provider.is_none(), provider: x.provider, model: x.model.clone(), dice: false };
                 if let Some(p) = x.provider {
-                    self.pace(p, stop).await?;
+                    self.pace(p, &x.model, stop).await?;
                 }
                 let mut said = HashMap::new();
                 let mut a = Value::Null;

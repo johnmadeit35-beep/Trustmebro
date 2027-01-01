@@ -214,6 +214,8 @@ export type Provider = {
   base_url: string
   key_hint: string
   enabled: boolean
+  /** Gets recordings only, never chat text or pictures. */
+  hearing_only: boolean
   priority: number
   models: string[]
   free_models: string[]

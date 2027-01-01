@@ -29,8 +29,8 @@ pub struct Preset {
     pub needs_key: bool,
     /// Models that cost nothing on this service. `*` is a wildcard. Checked against official docs, see AGENTS.md.
     pub free_models: &'static [&'static str],
-    /// Suggested model for primary, fast, vision, audio and embeddings. Empty when the service has none.
-    pub suggest: [&'static str; 5],
+    /// Suggested model for primary, fast, vision, audio, embeddings and a second audio model. Empty when the service has none.
+    pub suggest: [&'static str; 6],
     pub rpm: i64,
     pub rpd: i64,
     pub daily_tokens: i64,
@@ -46,7 +46,7 @@ pub const PRESETS: &[Preset] = &[
         key_url: "https://inferway.ai/console",
         needs_key: true,
         free_models: &["qwen/qwen4-35b-a3b-uncensored"],
-        suggest: ["qwen/qwen4-35b-a3b-uncensored", "qwen/qwen4-35b-a3b-uncensored", "", "", ""],
+        suggest: ["qwen/qwen4-35b-a3b-uncensored", "qwen/qwen4-35b-a3b-uncensored", "qwen/qwen4-35b-a3b-uncensored", "", "", ""],
         rpm: 60,
         rpd: 0,
         daily_tokens: 1_400_000,
@@ -69,7 +69,14 @@ pub const PRESETS: &[Preset] = &[
             "gemini-embedding-001",
             "gemini-embedding-2",
         ],
-        suggest: ["gemini-helium", "gemini-3.5-flash-lite", "gemini-helium", "gemini-helium", "gemini-embedding-001"],
+        suggest: [
+            "gemini-helium",
+            "gemini-3.5-flash-lite",
+            "gemini-helium",
+            "gemini-helium",
+            "gemini-embedding-001",
+            "gemini-3.5-flash-lite",
+        ],
         rpm: 5,
         rpd: 0,
         daily_tokens: 0,
@@ -83,7 +90,7 @@ pub const PRESETS: &[Preset] = &[
         key_url: "https://console.groq.com/keys",
         needs_key: true,
         free_models: &["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "whisper-large-v3-turbo", "whisper-large-v3"],
-        suggest: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "whisper-large-v3-turbo", ""],
+        suggest: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "whisper-large-v3-turbo", "", "whisper-large-v3"],
         rpm: 10,
         rpd: 100,
         daily_tokens: 200_000,
@@ -97,7 +104,7 @@ pub const PRESETS: &[Preset] = &[
         key_url: "https://openrouter.ai/settings/keys",
         needs_key: true,
         free_models: &["*:free", "openrouter/free"],
-        suggest: ["openrouter/free", "liquid/lfm-3-1.7b:free", "google/gemma-4-31b-it:free", "", ""],
+        suggest: ["openrouter/free", "liquid/lfm-3-1.7b:free", "google/gemma-4-31b-it:free", "", "", ""],
         rpm: 20,
         rpd: 50,
         daily_tokens: 0,
@@ -111,7 +118,7 @@ pub const PRESETS: &[Preset] = &[
         key_url: "https://console.mistral.ai/api-keys",
         needs_key: true,
         free_models: &["*"],
-        suggest: ["mistral-medium-latest", "mistral-small-latest", "mistral-medium-latest", "", "mistral-embed"],
+        suggest: ["mistral-medium-latest", "mistral-small-latest", "mistral-medium-latest", "", "mistral-embed", ""],
         rpm: 50,
         rpd: 0,
         daily_tokens: 0,
@@ -125,7 +132,7 @@ pub const PRESETS: &[Preset] = &[
         key_url: "https://ollama.com/download",
         needs_key: false,
         free_models: &["*"],
-        suggest: ["", "", "", "", ""],
+        suggest: ["", "", "", "", "", ""],
         rpm: 600,
         rpd: 0,
         daily_tokens: 0,
@@ -139,7 +146,7 @@ pub const PRESETS: &[Preset] = &[
         key_url: "https://lmstudio.ai",
         needs_key: false,
         free_models: &["*"],
-        suggest: ["", "", "", "", ""],
+        suggest: ["", "", "", "", "", ""],
         rpm: 600,
         rpd: 0,
         daily_tokens: 0,
@@ -153,7 +160,7 @@ pub const PRESETS: &[Preset] = &[
         key_url: "",
         needs_key: false,
         free_models: &[],
-        suggest: ["", "", "", "", ""],
+        suggest: ["", "", "", "", "", ""],
         rpm: 20,
         rpd: 0,
         daily_tokens: 0,
@@ -175,23 +182,30 @@ pub enum Role {
     Fast,
     Vision,
     Audio,
+    /// Listens again when the first audio model was not sure.
+    AudioBackup,
     Embed,
     Fallback,
     Local,
 }
 impl Role {
-    pub const ALL: [Role; 7] = [Role::Primary, Role::Fast, Role::Vision, Role::Audio, Role::Embed, Role::Fallback, Role::Local];
+    pub const ALL: [Role; 8] =
+        [Role::Primary, Role::Fast, Role::Vision, Role::Audio, Role::AudioBackup, Role::Embed, Role::Fallback, Role::Local];
     fn suggestion(self, p: &Preset) -> &'static str {
         match self {
             Role::Fast => p.suggest[1],
             Role::Vision => p.suggest[2],
             Role::Audio => p.suggest[3],
             Role::Embed => p.suggest[4],
+            Role::AudioBackup => p.suggest[5],
             _ => p.suggest[0],
         }
     }
+    fn hearing(self) -> bool {
+        matches!(self, Role::Audio | Role::AudioBackup)
+    }
     pub fn name(self) -> &'static str {
-        ["primary", "fast", "vision", "audio", "embed", "fallback", "local"][self as usize]
+        ["primary", "fast", "vision", "audio", "audio_backup", "embed", "fallback", "local"][self as usize]
     }
 }
 
@@ -234,10 +248,10 @@ impl Default for AiSettings {
             quality_check: true,
             offline_fallback: true,
             see_images: true,
-            see_stickers: false,
-            see_gifs: false,
-            see_videos: false,
-            hear_voice: false,
+            see_stickers: true,
+            see_gifs: true,
+            see_videos: true,
+            hear_voice: true,
         }
     }
 }
@@ -252,6 +266,8 @@ pub struct Provider {
     pub key_enc: Option<Vec<u8>>,
     pub key_hint: String,
     pub enabled: bool,
+    /// Only ever gets recordings, never chat text or pictures.
+    pub hearing_only: bool,
     pub priority: i64,
     #[sqlx(json)]
     pub free_models: Vec<String>,
@@ -277,10 +293,14 @@ impl Provider {
             return Some(s.to_string());
         }
         // Audio and embeddings need a purpose-built model, so never guess one.
-        if matches!(role, Role::Audio | Role::Embed) {
+        if role.hearing() || role == Role::Embed {
             return None;
         }
         self.free_models.iter().find(|m| !m.contains('*')).or(self.models.first()).cloned()
+    }
+    /// What shares one set of limits: the whole service, or each model where the service counts that way.
+    fn lane(&self, model: &str) -> (i64, String) {
+        (self.id, if matches!(self.kind.as_str(), "groq" | "gemini") { model.into() } else { String::new() })
     }
 }
 
@@ -324,6 +344,26 @@ pub struct Reply {
     pub tokens_out: i64,
     pub estimated: bool,
     pub fallback: bool,
+    #[serde(skip)]
+    pub speech: Speech,
+}
+
+/// A recording put into words.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Speech {
+    pub text: String,
+    /// Its English name, for example `Turkish`. Empty when unknown.
+    pub language: String,
+    /// What it means in English, if the listener says so.
+    pub english: String,
+    /// 0 to 1.
+    pub sure: f32,
+}
+impl Speech {
+    /// From here on the words can be taken as said.
+    pub const CLEAR: f32 = 0.7;
+    /// Below this it is guesswork, and guesses are never repeated as if somebody had said them.
+    pub const ROUGH: f32 = 0.4;
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -368,8 +408,10 @@ pub struct Providers {
     pub db: Db,
     pub vault: Vault,
     http: reqwest::Client,
-    live: Mutex<HashMap<i64, Live>>,
+    live: Mutex<HashMap<(i64, String), Live>>,
     slots: Semaphore,
+    /// Recordings wait in a line of their own, so a slow listener never holds up the answers.
+    ears: Semaphore,
     pub notices: broadcast::Sender<Notice>,
 }
 
@@ -385,6 +427,7 @@ impl Providers {
             http,
             live: Default::default(),
             slots: Semaphore::new(4),
+            ears: Semaphore::new(4),
             notices: broadcast::channel(64).0,
         }))
     }
@@ -451,29 +494,26 @@ impl Providers {
         p.key_enc.as_deref().map(|k| self.vault.open_sealed(k)).transpose()
     }
 
-    async fn quota(&self, id: i64) -> Result<(i64, i64)> {
-        Ok(sqlx::query_as("SELECT requests, tokens FROM quota WHERE provider_id = ? AND day = ?")
-            .bind(id)
-            .bind(wall() / crate::DAY)
-            .fetch_optional(&self.db)
-            .await?
-            .unwrap_or((0, 0)))
+    /// Requests and tokens used today: by one lane, or by the busiest one.
+    async fn quota(&self, id: i64, model: Option<&str>) -> Result<(i64, i64)> {
+        let sql = "SELECT coalesce(max(requests), 0), coalesce(max(tokens), 0) FROM quota WHERE provider_id = ? AND day = ? AND model = coalesce(?, model)";
+        Ok(sqlx::query_as(sql).bind(id).bind(wall() / crate::DAY).bind(model).fetch_one(&self.db).await?)
     }
 
     pub async fn health(&self) -> Result<Vec<Health>> {
         let mut out = vec![];
         for p in self.list().await? {
-            let (requests_today, tokens_today) = self.quota(p.id).await?;
+            let (requests_today, tokens_today) = self.quota(p.id, None).await?;
             let live = self.live.lock().expect("lock");
-            let l = live.get(&p.id);
-            let cooling_s = l.map_or(0, |l| (l.open_until - wall()).max(0));
+            let lanes: Vec<&Live> = live.iter().filter(|(k, _)| k.0 == p.id).map(|(_, l)| l).collect();
+            let cooling_s = lanes.iter().map(|l| (l.open_until - wall()).max(0)).max().unwrap_or(0);
             let status = if !p.enabled {
                 "disabled"
             } else if p.rpd > 0 && requests_today >= p.rpd || p.daily_tokens > 0 && tokens_today >= p.daily_tokens {
                 "budget"
             } else if cooling_s > 0 {
                 "cooling"
-            } else if l.is_some_and(|l| l.fails > 0) {
+            } else if lanes.iter().any(|l| l.fails > 0) {
                 "degraded"
             } else if p.last_ok.is_some() {
                 "ok"
@@ -483,9 +523,9 @@ impl Providers {
             out.push(Health {
                 id: p.id,
                 status,
-                latency_ms: l.and_then(|l| l.latency).map(|x| x as i64),
+                latency_ms: lanes.iter().filter_map(|l| l.latency).map(|x| x as i64).max(),
                 cooling_s,
-                remaining: l.and_then(|l| l.remaining),
+                remaining: lanes.iter().filter_map(|l| l.remaining).min(),
                 requests_today,
                 tokens_today,
             });
@@ -501,6 +541,18 @@ impl Providers {
         }
     }
 
+    /// Whether a model for this role has plenty of today's requests left. What nobody asked for is only done then.
+    pub async fn roomy(&self, role: Role) -> bool {
+        let (Ok(s), Ok(l)) = (self.settings().await, self.list().await) else { return false };
+        for (p, c) in candidates(&l, &s, role, None) {
+            let used = self.quota(p.id, Some(&p.lane(&c.model).1)).await.map_or(i64::MAX, |q| q.0);
+            if p.rpd == 0 || used < p.rpd * 6 / 10 {
+                return true;
+            }
+        }
+        false
+    }
+
     /// True when `fast` would use a different model than `primary`, so asking it first saves quota.
     pub async fn has_separate_fast(&self) -> bool {
         let (Ok(s), Ok(l)) = (self.settings().await, self.list().await) else { return false };
@@ -508,8 +560,8 @@ impl Providers {
         matches!((first(Role::Fast), first(Role::Primary)), (Some(a), Some(b)) if a != b)
     }
 
-    fn state<R>(&self, id: i64, f: impl FnOnce(&mut Live) -> R) -> R {
-        f(self.live.lock().expect("lock").entry(id).or_default())
+    fn state<R>(&self, p: &Provider, model: &str, f: impl FnOnce(&mut Live) -> R) -> R {
+        f(self.live.lock().expect("lock").entry(p.lane(model)).or_default())
     }
 
     /// Asks the role's model, then the fallbacks in order. Fails only when every permitted option did.
@@ -528,24 +580,36 @@ impl Providers {
             && call.only.is_none()
         {
             let today = call.at - crate::DAY;
-            let used: i64 = sqlx::query_scalar("SELECT count(*) FROM usage WHERE group_id = ? AND at > ?")
+            // Listening has limits of its own and must not use up the answers.
+            let used: i64 = sqlx::query_scalar("SELECT count(*) FROM usage WHERE group_id = ? AND at > ? AND (role = 'audio') = ?")
                 .bind(g)
                 .bind(today)
+                .bind(role == Role::Audio)
                 .fetch_one(call.world)
                 .await?;
             if used >= s.group_daily_requests {
                 bail!("this group used its daily AI requests");
             }
         }
-        let _slot = self.slots.acquire().await?;
+        let _slot = if role == Role::Audio { &self.ears } else { &self.slots }.acquire().await?;
         let mut why = vec![];
+        // The best of several listeners, when none of them was sure.
+        let mut best: Option<Reply> = None;
         for (i, (p, cfg)) in cands.iter().enumerate() {
-            if let Some(r) = self.refusal(p, call.only.is_some()).await? {
+            // Whisper does not know this language, so its other models do not either.
+            if best.as_ref().is_some_and(|b| b.speech.sure == 0.0 && b.model.contains("whisper"))
+                && cfg.model.contains("whisper")
+                && cands[i..].iter().any(|c| !c.1.model.contains("whisper"))
+            {
+                continue;
+            }
+            if let Some(r) = self.refusal(p, &cfg.model, call.only.is_some()).await? {
                 why.push(format!("{}: {r}", p.label));
                 continue;
             }
+            let began = std::time::Instant::now();
             for attempt in 0..3u32 {
-                self.state(p.id, |l| l.sent.push_back(wall()));
+                self.state(p, &cfg.model, |l| l.sent.push_back(wall()));
                 let t0 = std::time::Instant::now();
                 let res = match job {
                     Job::Chat(req) => self.chat_once(p, cfg, req).await,
@@ -560,29 +624,35 @@ impl Providers {
                 self.record(p, cfg, role, call, ok, ms, &usage, err.as_deref()).await?;
                 match res {
                     Ok(((mut r, vectors), u)) => {
-                        self.state(p.id, |l| {
+                        self.state(p, &cfg.model, |l| {
                             l.fails = 0;
                             l.latency = Some(l.latency.map_or(ms as f64, |x| x * 0.7 + ms as f64 * 0.3));
                         });
-                        if i > 0 {
-                            self.notices
-                                .send(Notice {
-                                    level: "warn",
-                                    message: format!("Fallback activated: {} answered instead of {}", p.label, cands[0].0.label),
-                                })
-                                .ok();
+                        if i > 0 && best.is_none() {
+                            let first = &cands[0];
+                            let (a, b) = if first.0.id == p.id { (&cfg.model, &first.1.model) } else { (&p.label, &first.0.label) };
+                            let message = format!("Fallback activated: {a} answered instead of {b}");
+                            self.notices.send(Notice { level: "warn", message }).ok();
                         }
                         (r.provider, r.model, r.latency_ms, r.fallback) = (p.label.clone(), cfg.model.clone(), ms, i > 0);
                         (r.tokens_in, r.tokens_out, r.estimated) = (u.tokens_in, u.tokens_out, u.estimated);
+                        if matches!(job, Job::Hear(_)) && r.speech.sure < Speech::CLEAR {
+                            why.push(format!("{}: not sure what was said", p.label));
+                            if best.as_ref().is_none_or(|b| r.speech.sure > b.speech.sure) {
+                                best = Some(r);
+                            }
+                            break;
+                        }
                         return Ok((r, vectors));
                     }
                     Err(Fail::Transient(e)) => {
-                        if attempt < 1 {
-                            let wait = 400 * 2u64.pow(attempt) + rand::random_range(0..300);
+                        // Worth up to two more tries with growing pauses, unless the failure itself took long.
+                        if attempt < 2 && began.elapsed() < Duration::from_secs(12) {
+                            let wait = 400 * 3u64.pow(attempt) + rand::random_range(0..300);
                             tokio::time::sleep(Duration::from_millis(wait)).await;
                             continue;
                         }
-                        let open = self.state(p.id, |l| {
+                        let open = self.state(p, &cfg.model, |l| {
                             l.fails += 1;
                             // Third failure in a row opens the breaker; each further one doubles the pause.
                             if l.fails >= 3 {
@@ -598,7 +668,12 @@ impl Providers {
                         why.push(format!("{}: {e}", p.label));
                     }
                     Err(Fail::Cool(e, secs)) => {
-                        self.state(p.id, |l| {
+                        if secs <= 8 && attempt == 0 && i + 1 == cands.len() {
+                            // Nobody else to ask and a short wait: wait exactly as long as we were told to.
+                            tokio::time::sleep(Duration::from_secs(secs.max(1) as u64)).await;
+                            continue;
+                        }
+                        self.state(p, &cfg.model, |l| {
                             l.fails += 1;
                             l.open_until = wall() + secs;
                         });
@@ -612,13 +687,16 @@ impl Providers {
                 break;
             }
         }
-        bail!("{}", redact(&why.join("; ")))
+        match best {
+            Some(r) => Ok((r, vec![])),
+            None => bail!("{}", redact(&why.join("; "))),
+        }
     }
 
-    /// Seconds until this provider may be asked again. Lets long test runs wait instead of failing.
-    pub async fn wait_for(&self, id: i64) -> Result<i64> {
+    /// Seconds until this model may be asked again. Lets long test runs wait instead of failing.
+    pub async fn wait_for(&self, id: i64, model: &str) -> Result<i64> {
         let p = self.get(id).await?;
-        Ok(self.state(id, |l| {
+        Ok(self.state(&p, model, |l| {
             let now = wall();
             let busy = p.rpm > 0 && l.sent.iter().filter(|t| now - **t < 60).count() as i64 >= (p.rpm - 1).max(1);
             let free = if busy { l.sent.iter().find(|t| now - **t < 60).map_or(0, |t| 61 - (now - t)) } else { 0 };
@@ -627,15 +705,15 @@ impl Providers {
     }
 
     /// Reasons not to send a request at all. Our own limits sit below the provider's, so we never push past them.
-    async fn refusal(&self, p: &Provider, forced: bool) -> Result<Option<String>> {
-        let (requests, tokens) = self.quota(p.id).await?;
+    async fn refusal(&self, p: &Provider, model: &str, forced: bool) -> Result<Option<String>> {
+        let (requests, tokens) = self.quota(p.id, Some(&p.lane(model).1)).await?;
         if p.rpd > 0 && requests >= p.rpd {
             return Ok(Some("daily request limit reached".into()));
         }
         if p.daily_tokens > 0 && tokens >= p.daily_tokens {
             return Ok(Some("daily token budget reached".into()));
         }
-        Ok(self.state(p.id, |l| {
+        Ok(self.state(p, model, |l| {
             let now = wall();
             while l.sent.front().is_some_and(|t| now - t >= 60) {
                 l.sent.pop_front();
@@ -676,9 +754,10 @@ impl Providers {
             .bind(err)
             .execute(call.world)
             .await?;
-        sqlx::query("INSERT INTO quota VALUES (?1,?2,1,?3) ON CONFLICT DO UPDATE SET requests = requests + 1, tokens = tokens + ?3")
+        sqlx::query("INSERT INTO quota(provider_id, day, model, requests, tokens) VALUES (?1,?2,?3,1,?4) ON CONFLICT DO UPDATE SET requests = requests + 1, tokens = tokens + ?4")
             .bind(p.id)
             .bind(wall() / crate::DAY)
+            .bind(p.lane(&cfg.model).1)
             .bind(u.tokens_in + u.tokens_out)
             .execute(&self.db)
             .await?;
@@ -704,7 +783,7 @@ impl Providers {
     async fn chat_once(&self, p: &Provider, cfg: &RoleCfg, req: &Chat) -> Result<(Done, Usage), Fail> {
         loop {
             let (level, no_effort) =
-                self.state(p.id, |l| (l.no_schema.get(&cfg.model).copied().unwrap_or(0), l.no_effort.contains(&cfg.model)));
+                self.state(p, &cfg.model, |l| (l.no_schema.get(&cfg.model).copied().unwrap_or(0), l.no_effort.contains(&cfg.model)));
             let content: Value = if req.images.is_empty() {
                 json!(req.user)
             } else {
@@ -737,20 +816,20 @@ impl Providers {
             let res = self.request(p, reqwest::Method::POST, "/chat/completions")?.json(&body).send().await.map_err(net)?;
             let status = res.status();
             let headers = res.headers().clone();
-            self.read_quota(p, &headers);
+            self.read_quota(p, &cfg.model, &headers);
             let bytes = read_capped(res, 4 << 20).await?;
             if status == StatusCode::BAD_REQUEST || status == StatusCode::UNPROCESSABLE_ENTITY {
                 let e = String::from_utf8_lossy(&bytes).to_lowercase();
                 // Some models reject a feature. Remember that and ask again without it.
                 if effort.is_some() && (e.contains("reasoning") || e.contains("thinking")) {
-                    self.state(p.id, |l| l.no_effort.push(cfg.model.clone()));
+                    self.state(p, &cfg.model, |l| l.no_effort.push(cfg.model.clone()));
                     continue;
                 }
                 if req.schema.is_some()
                     && level < 2
                     && (e.contains("response_format") || e.contains("schema") || e.contains("json") || e.contains("structured"))
                 {
-                    self.state(p.id, |l| l.no_schema.insert(cfg.model.clone(), level + 1));
+                    self.state(p, &cfg.model, |l| l.no_schema.insert(cfg.model.clone(), level + 1));
                     continue;
                 }
             }
@@ -766,7 +845,7 @@ impl Providers {
                         message: format!("{} served a request outside the free tier, so it is paused until tomorrow", p.label),
                     })
                     .ok();
-                self.state(p.id, |l| l.open_until = (wall() / crate::DAY + 1) * crate::DAY);
+                self.state(p, &cfg.model, |l| l.open_until = (wall() / crate::DAY + 1) * crate::DAY);
             }
             let v: Value = serde_json::from_slice(&bytes).map_err(|_| Fail::Transient("sent an unreadable answer".into()))?;
             let text = strip_thinking(v["choices"][0]["message"]["content"].as_str().unwrap_or_default());
@@ -792,13 +871,13 @@ impl Providers {
         }
     }
 
-    fn read_quota(&self, p: &Provider, h: &reqwest::header::HeaderMap) {
+    fn read_quota(&self, p: &Provider, model: &str, h: &reqwest::header::HeaderMap) {
         let num = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok());
         let pair = num("x-ratelimit-remaining-requests")
             .zip(num("x-ratelimit-limit-requests"))
             .or(num("x-ratelimit-remaining").zip(num("x-ratelimit-limit")));
         if pair.is_some() {
-            self.state(p.id, |l| l.remaining = pair);
+            self.state(p, model, |l| l.remaining = pair);
         }
     }
 
@@ -839,41 +918,60 @@ impl Providers {
         ))
     }
 
-    /// Speech to text for a voice message (OGG/Opus from Telegram).
-    pub async fn transcribe(&self, audio: &[u8], call: Call<'_>) -> Result<Reply> {
-        Ok(self.run(Role::Audio, call, Job::Hear(audio)).await?.0)
+    /// Puts a WAV recording into words. Asks the next listener when one is not sure, and returns the best try.
+    pub async fn transcribe(&self, wav: &[u8], call: Call<'_>) -> Result<Speech> {
+        Ok(self.run(Role::Audio, call, Job::Hear(wav)).await?.0.speech)
     }
 
-    async fn hear_once(&self, p: &Provider, cfg: &RoleCfg, audio: &[u8]) -> Result<(Done, Usage), Fail> {
-        let req = if p.kind == "gemini" {
+    async fn hear_once(&self, p: &Provider, cfg: &RoleCfg, wav: &[u8]) -> Result<(Done, Usage), Fail> {
+        let chatty = p.kind == "gemini";
+        let plain = self.state(p, &cfg.model, |l| l.no_schema.contains_key(&cfg.model));
+        let req = if chatty {
             // Gemini has no transcription endpoint in its OpenAI-style API, but its chat models listen.
-            let data = base64::engine::general_purpose::STANDARD.encode(audio);
-            self.request(p, reqwest::Method::POST, "/chat/completions")?.json(
-                &json!({"model": cfg.model, "max_tokens": 1200, "messages": [{"role": "user", "content": [
-                {"type": "text", "text": "Transcribe this voice message. Reply with the words only."},
-                {"type": "input_audio", "input_audio": {"data": data, "format": "ogg"}}]}]}),
-            )
+            let data = base64::engine::general_purpose::STANDARD.encode(wav);
+            let mut body = json!({"model": cfg.model, "temperature": 0, "max_tokens": 2500, "messages": [{"role": "user", "content": [
+                {"type": "text", "text": LISTEN}, {"type": "input_audio", "input_audio": {"data": data, "format": "wav"}}]}]});
+            if let Some(e) = effort_for(&p.kind, &cfg.model, &cfg.effort) {
+                body["reasoning_effort"] = json!(e);
+            }
+            self.request(p, reqwest::Method::POST, "/chat/completions")?.json(&body)
         } else {
-            let part = reqwest::multipart::Part::bytes(audio.to_vec())
-                .file_name("voice.ogg")
-                .mime_str("audio/ogg")
+            let part = reqwest::multipart::Part::bytes(wav.to_vec())
+                .file_name("voice.wav")
+                .mime_str("audio/wav")
                 .map_err(|e| Fail::Skip(e.to_string()))?;
             self.request(p, reqwest::Method::POST, "/audio/transcriptions")?.multipart(
-                reqwest::multipart::Form::new().text("model", cfg.model.clone()).text("response_format", "json").part("file", part),
+                reqwest::multipart::Form::new()
+                    .text("model", cfg.model.clone())
+                    .text("response_format", if plain { "json" } else { "verbose_json" })
+                    .text("temperature", "0")
+                    .part("file", part),
             )
         };
-        let res = req.send().await.map_err(net)?;
+        // Uploading and listening take longer than reading a chat message. A busy chat model is not worth a long wait.
+        let secs = wav.len() as u64 / 32_000;
+        let limit = if chatty { 25 + secs / 4 } else { p.timeout_s.clamp(45, 300) as u64 };
+        let res = req.timeout(Duration::from_secs(limit)).send().await.map_err(net)?;
         let (status, headers) = (res.status(), res.headers().clone());
+        self.read_quota(p, &cfg.model, &headers);
         let bytes = read_capped(res, 4 << 20).await?;
+        if status == StatusCode::BAD_REQUEST && !chatty && !plain && String::from_utf8_lossy(&bytes).contains("response_format") {
+            self.state(p, &cfg.model, |l| l.no_schema.insert(cfg.model.clone(), 1));
+            return Err(Fail::Transient("does not say how sure it is".into()));
+        }
         check(status, &headers, &bytes)?;
         let v: Value = serde_json::from_slice(&bytes).map_err(|_| Fail::Skip("sent an unreadable transcript".into()))?;
-        let text = v["text"].as_str().or(v["choices"][0]["message"]["content"].as_str()).unwrap_or_default().trim().to_string();
+        let speech = if chatty {
+            told(&strip_thinking(v["choices"][0]["message"]["content"].as_str().unwrap_or_default()), &cfg.model)
+        } else {
+            whispered(&v)
+        };
         let u = Usage {
             tokens_in: v["usage"]["prompt_tokens"].as_i64().unwrap_or(0),
             tokens_out: v["usage"]["completion_tokens"].as_i64().unwrap_or(0),
             estimated: false,
         };
-        Ok(((Reply { text, ..Default::default() }, vec![]), u))
+        Ok(((Reply { speech, ..Default::default() }, vec![]), u))
     }
 
     /// Asks the service which models it has and saves the list.
@@ -906,7 +1004,7 @@ impl Providers {
     }
 
     pub fn reset(&self, id: i64) {
-        self.live.lock().expect("lock").remove(&id);
+        self.live.lock().expect("lock").retain(|k, _| k.0 != id);
     }
 }
 
@@ -931,7 +1029,7 @@ fn candidates(list: &[Provider], s: &AiSettings, role: Role, only: Option<(i64, 
     let mut out: Vec<(Provider, RoleCfg)> = vec![];
     let mut push = |cfg: RoleCfg| {
         if let Some(p) = list.iter().find(|p| p.id == cfg.provider)
-            && (p.enabled || only.is_some())
+            && (p.enabled && (role.hearing() || !p.hearing_only) || only.is_some())
             && !cfg.model.is_empty()
             && p.allows(&cfg.model, s.free_only)
             && !out.iter().any(|(q, c)| q.id == p.id && c.model == cfg.model)
@@ -945,14 +1043,22 @@ fn candidates(list: &[Provider], s: &AiSettings, role: Role, only: Option<(i64, 
         return out;
     }
     let text = matches!(role, Role::Primary | Role::Fast | Role::Fallback | Role::Local);
-    for r in if text { vec![role, Role::Fallback, Role::Local] } else { vec![role] } {
-        if let Some(c) = s.roles.get(&r) {
-            push(c.clone());
-        }
+    let wanted = match role {
+        Role::Audio => vec![role, Role::AudioBackup],
+        _ if text => vec![role, Role::Fallback, Role::Local],
+        _ => vec![role],
+    };
+    for c in wanted.iter().filter_map(|r| s.roles.get(r)) {
+        push(c.clone());
     }
-    for p in list {
-        if let Some(model) = p.default_model(role) {
-            push(RoleCfg { provider: p.id, model, effort: auto() });
+    // Services made for listening come first. A chat model only hears what they could not make out.
+    let mut order: Vec<&Provider> = list.iter().collect();
+    order.sort_by_key(|p| role == Role::Audio && p.kind == "gemini");
+    for p in order {
+        for r in if role == Role::Audio { vec![role, Role::AudioBackup] } else { vec![role] } {
+            if let Some(model) = p.default_model(r) {
+                push(RoleCfg { provider: p.id, model, effort: auto() });
+            }
         }
     }
     out
@@ -975,6 +1081,107 @@ fn effort_for(kind: &str, model: &str, wanted: &str) -> Option<&'static str> {
             _ => None,
         },
     }
+}
+
+const LISTEN: &str = include_str!("../../../prompts/listen.md");
+
+/// Languages Whisper writes down well, with the confidence it has to beat. The first three are spoken here every day.
+const WHISPER: [(&str, f32); 26] = [
+    ("english", 0.2),
+    // Kurdish is easily taken for these two.
+    ("arabic", -0.1),
+    ("turkish", -0.1),
+    ("german", -0.05),
+    ("french", -0.05),
+    ("spanish", -0.05),
+    ("italian", -0.05),
+    ("portuguese", -0.05),
+    ("dutch", -0.05),
+    ("russian", -0.05),
+    ("ukrainian", -0.05),
+    ("polish", -0.05),
+    ("swedish", -0.05),
+    ("norwegian", -0.05),
+    ("danish", -0.05),
+    ("finnish", -0.05),
+    ("czech", -0.05),
+    ("greek", -0.05),
+    ("romanian", -0.05),
+    ("hungarian", -0.05),
+    ("hindi", -0.05),
+    ("indonesian", -0.05),
+    ("vietnamese", -0.05),
+    ("chinese", -0.05),
+    ("japanese", -0.05),
+    ("korean", -0.05),
+];
+
+/// What Whisper makes up when there is music, noise or nothing at all. Learned from film subtitles.
+const PHANTOMS: [&str; 12] = [
+    "thank you",
+    "thanks for watching",
+    "thank you for watching",
+    "please subscribe",
+    "subtitles by the amara org community",
+    "you",
+    "bye",
+    "altyazi m k",
+    "altyazı m k",
+    "izlediğiniz için teşekkür ederim",
+    "ترجمة نانسي قنقر",
+    "اشتركوا في القناة",
+];
+
+/// Whisper's own numbers turned into one. Kurdish is not among its languages: it writes confident nonsense and
+/// calls it Icelandic, Persian or Kazakh, so a language it does not know well counts as not understood.
+fn whispered(v: &Value) -> Speech {
+    // Noise comes back as a lonely full stop.
+    let text = v["text"].as_str().filter(|t| t.chars().any(char::is_alphanumeric)).unwrap_or_default().trim().to_string();
+    let language = v["language"].as_str().unwrap_or_default().to_lowercase();
+    let segments = v["segments"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let of = |s: &Value, k: &str, d: f64| s[k].as_f64().unwrap_or(d);
+    let long = |s: &Value| (of(s, "end", 1.0) - of(s, "start", 0.0)).max(0.1);
+    let sure = if text.is_empty() {
+        0.01
+    } else if segments.is_empty() {
+        // This service only returns the words.
+        Speech::CLEAR
+    } else {
+        let all: f64 = segments.iter().map(long).sum();
+        let mean = segments.iter().map(|s| of(s, "avg_logprob", -1.0) * long(s)).sum::<f64>() / all;
+        let silent = segments.iter().map(|s| of(s, "no_speech_prob", 0.0) * long(s)).sum::<f64>() / all;
+        let looping = segments.iter().any(|s| of(s, "compression_ratio", 1.0) > 2.4);
+        // Lowercasing the Turkish İ leaves a stray dot behind that would split the word.
+        let plain = crate::text::words(&text.replace('İ', "i")).join(" ");
+        match WHISPER.iter().find(|w| w.0 == language) {
+            Some(_) if looping || silent > 0.6 || PHANTOMS.contains(&plain.as_str()) && silent > 0.05 => 0.01,
+            Some((_, bonus)) => (mean.exp() as f32 + bonus).clamp(0.01, 1.0),
+            None => 0.0,
+        }
+    };
+    let name = language.chars().next().map(|c| c.to_uppercase().collect::<String>() + &language[c.len_utf8()..]).unwrap_or_default();
+    Speech { text, language: name, english: String::new(), sure }
+}
+
+/// The four lines a chat model answers with.
+fn told(s: &str, model: &str) -> Speech {
+    let line = |k: &str| {
+        s.lines()
+            .filter_map(|l| l.trim().trim_matches('*').split_once(':'))
+            .find(|(a, _)| a.trim().trim_matches('*').eq_ignore_ascii_case(k))
+            .map(|(_, b)| b.trim().trim_matches('*').trim().to_string())
+            .unwrap_or_default()
+    };
+    let (text, language) = (line("words"), line("language"));
+    let kurdish = ["sorani", "kurmanji", "badini", "kurdish"].iter().any(|k| language.to_lowercase().contains(k));
+    let sure = line("sure").trim_end_matches('%').parse::<f32>().unwrap_or(50.0) / 100.0;
+    let sure = match (text.is_empty(), kurdish && model.contains("lite")) {
+        (true, _) => 0.01,
+        // The small model mixes up the dialects while claiming to be certain.
+        (_, true) => sure.min(0.6),
+        _ => sure.clamp(0.01, 1.0),
+    };
+    Speech { text, language, english: line("english"), sure }
 }
 
 fn local_host(u: &reqwest::Url) -> bool {
@@ -1074,23 +1281,32 @@ mod tests {
         h: impl Fn(usize, Value) -> (u16, Vec<(&'static str, String)>, Value) + Send + Sync + 'static,
     ) -> (String, Arc<AtomicUsize>) {
         let hits = Arc::new(AtomicUsize::new(0));
+        let answer = async |State(s): State<Srv>, b: axum::body::Bytes| {
+            let (code, hs, v) = (s.0)(s.1.fetch_add(1, SeqCst), serde_json::from_slice(&b).unwrap_or_else(|_| form(&b)));
+            let mut m = HeaderMap::new();
+            for (k, v) in hs {
+                m.insert(k, v.parse().unwrap());
+            }
+            (axum::http::StatusCode::from_u16(code).unwrap(), m, Json(v))
+        };
         let app = Router::new()
-            .route(
-                "/chat/completions",
-                post(async |State(s): State<Srv>, Json(b): Json<Value>| {
-                    let (code, hs, v) = (s.0)(s.1.fetch_add(1, SeqCst), b);
-                    let mut m = HeaderMap::new();
-                    for (k, v) in hs {
-                        m.insert(k, v.parse().unwrap());
-                    }
-                    (axum::http::StatusCode::from_u16(code).unwrap(), m, Json(v))
-                }),
-            )
+            .route("/chat/completions", post(answer))
+            .route("/audio/transcriptions", post(answer))
             .with_state(Srv(Arc::new(h), hits.clone()));
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", l.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(l, app).await });
         (url, hits)
+    }
+    /// An uploaded recording, as far as the tests care.
+    fn form(b: &[u8]) -> Value {
+        let s = String::from_utf8_lossy(b);
+        let field = |k: &str| s.split(&format!("name=\"{k}\"\r\n\r\n")).nth(1).and_then(|x| x.split("\r\n").next()).map(String::from);
+        json!({"model": field("model"), "detail": field("response_format"), "wav": s.contains("filename=\"voice.wav\"")})
+    }
+    fn whisper(language: &str, text: &str, logprob: f64) -> Value {
+        json!({"language": language, "text": text, "segments": [
+            {"start": 0.0, "end": 3.0, "avg_logprob": logprob, "no_speech_prob": 0.0, "compression_ratio": 1.1}]})
     }
     fn ok(text: &str) -> (u16, Vec<(&'static str, String)>, Value) {
         (200, vec![], json!({"choices": [{"message": {"content": text}}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}))
@@ -1132,9 +1348,9 @@ mod tests {
             let r = p.chat(Role::Primary, &ask(), call(&w)).await.unwrap();
             assert_eq!((r.provider.as_str(), r.fallback, r.tokens_out), ("p1", true, 5));
         }
-        assert_eq!(bad_hits.load(SeqCst), 6, "one retry per request");
+        assert_eq!(bad_hits.load(SeqCst), 9, "two retries per request");
         p.chat(Role::Primary, &ask(), call(&w)).await.unwrap();
-        assert_eq!(bad_hits.load(SeqCst), 6, "breaker is open, no more traffic");
+        assert_eq!(bad_hits.load(SeqCst), 9, "breaker is open, no more traffic");
         assert!(notes.recv().await.unwrap().message.contains("Fallback activated"));
         assert_eq!(p.health().await.unwrap()[0].status, "cooling");
     }
@@ -1200,6 +1416,138 @@ mod tests {
         assert!(!serde_json::to_string(&row).unwrap().contains("key_enc"));
         assert!(p.add("custom", None, Some("http://example.com/v1"), Some("sk-abc")).await.is_err());
         assert!(p.add("groq", None, None, None).await.is_err());
+    }
+
+    /// Groq first, Gemini second, each with its own pretend server. Returns who was asked, in order.
+    async fn listeners(
+        groq: impl Fn(&str) -> (u16, Vec<(&'static str, String)>, Value) + Send + Sync + 'static,
+        gemini: &'static str,
+    ) -> (Arc<Providers>, Db, Arc<Mutex<Vec<String>>>) {
+        let asked = Arc::new(Mutex::new(vec![]));
+        let (a, b) = (asked.clone(), asked.clone());
+        let (groq, _) = serve(move |_, q| {
+            let m = q["model"].as_str().unwrap();
+            assert!(m == "openai/gpt-oss-120b" || q["wav"] == true && q["detail"] == "verbose_json");
+            a.lock().unwrap().push(m.into());
+            groq(m)
+        })
+        .await;
+        let (google, _) = serve(move |_, q| {
+            assert_eq!(q["messages"][0]["content"][1]["input_audio"]["format"], "wav");
+            b.lock().unwrap().push(q["model"].as_str().unwrap().into());
+            ok(gemini)
+        })
+        .await;
+        let (p, w, ids) = setup(&[&groq, &google]).await;
+        // Gemini stands first in the list, and still only gets what Whisper could not make out.
+        sqlx::query("UPDATE providers SET priority = -1 WHERE id = ?").bind(ids[1]).execute(&p.db).await.unwrap();
+        for (id, kind, rpd) in [(ids[0], "groq", 100), (ids[1], "gemini", 0)] {
+            let free = serde_json::to_string(preset(kind).free_models).unwrap();
+            sqlx::query("UPDATE providers SET kind = ?, free_models = ?, rpd = ?, hearing_only = ? WHERE id = ?")
+                .bind(kind)
+                .bind(free)
+                .bind(rpd)
+                .bind(kind == "gemini")
+                .bind(id)
+                .execute(&p.db)
+                .await
+                .unwrap();
+        }
+        (p, w, asked)
+    }
+    const SORANI: &str = "language: Sorani\nsure: 92\nwords: سڵاو، چۆنی؟\nenglish: Hi, how are you?";
+
+    #[tokio::test]
+    async fn another_listener_helps_when_the_first_is_not_sure() {
+        // Clear English needs one look.
+        let (p, w, asked) = listeners(|_| (200, vec![], whisper("English", " hello there", -0.2)), SORANI).await;
+        let s = p.transcribe(b"RIFF", call(&w)).await.unwrap();
+        assert_eq!((s.text.as_str(), s.language.as_str(), s.sure >= Speech::CLEAR), ("hello there", "English", true));
+        assert_eq!(*asked.lock().unwrap(), ["whisper-large-v3-turbo"]);
+
+        // Kurdish: Whisper calls it something else, so its bigger brother is not asked either.
+        let (p, w, asked) = listeners(|_| (200, vec![], whisper("icelandic", "Slao choni", -0.3)), SORANI).await;
+        let s = p.transcribe(b"RIFF", call(&w)).await.unwrap();
+        assert_eq!((s.language.as_str(), s.english.as_str()), ("Sorani", "Hi, how are you?"));
+        assert_eq!(*asked.lock().unwrap(), ["whisper-large-v3-turbo", "gemini-helium"]);
+
+        // A difficult recording in a language it knows: the bigger model comes first.
+        let hard = |m: &str| (200, vec![], whisper("turkish", "merhaba", if m.ends_with("turbo") { -0.9 } else { -0.1 }));
+        let (p, w, asked) = listeners(hard, SORANI).await;
+        assert_eq!(p.transcribe(b"RIFF", call(&w)).await.unwrap().text, "merhaba");
+        assert_eq!(*asked.lock().unwrap(), ["whisper-large-v3-turbo", "whisper-large-v3"]);
+
+        // Nobody is sure: the best try comes back, marked as what it is.
+        let (p, w, _) =
+            listeners(|_| (200, vec![], whisper("turkish", "belki", -0.6)), "language: Turkish\nsure: 30\nwords: bilmem\nenglish: x").await;
+        let s = p.transcribe(b"RIFF", call(&w)).await.unwrap();
+        assert!(s.text == "belki" && s.sure > Speech::ROUGH && s.sure < Speech::CLEAR, "{s:?}");
+    }
+
+    #[tokio::test]
+    async fn limits_count_per_model_and_hearing_only_means_it() {
+        let full = |m: &str| match m {
+            "whisper-large-v3-turbo" => (429, vec![("retry-after", "600".to_string())], json!({"error": {"message": "RPD: Limit 100"}})),
+            "whisper-large-v3" => (200, vec![], whisper("english", "still here", -0.1)),
+            _ => ok("{}"),
+        };
+        let (p, w, asked) = listeners(full, SORANI).await;
+        for _ in 0..2 {
+            assert_eq!(p.transcribe(b"RIFF", call(&w)).await.unwrap().text, "still here");
+        }
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["whisper-large-v3-turbo", "whisper-large-v3", "whisper-large-v3"],
+            "a full model is left alone"
+        );
+        assert_eq!(p.chat(Role::Primary, &ask(), call(&w)).await.unwrap().model, "openai/gpt-oss-120b", "its text model is not full");
+
+        let groq = p.list().await.unwrap().iter().find(|p| p.kind == "groq").unwrap().id;
+        sqlx::query("UPDATE providers SET enabled = 0 WHERE id = ?").bind(groq).execute(&p.db).await.unwrap();
+        assert!(p.available(Role::Audio).await && !p.available(Role::Primary).await && !p.available(Role::Vision).await);
+        assert!(p.chat(Role::Primary, &ask(), call(&w)).await.is_err(), "Gemini may listen and nothing else");
+        assert_eq!(p.transcribe(b"RIFF", call(&w)).await.unwrap().language, "Sorani");
+    }
+
+    #[tokio::test]
+    async fn a_short_pause_is_waited_out_when_nobody_else_can_help() {
+        let (busy, hits) = serve(|n, _| match n {
+            0 => (429, vec![("retry-after", "1".into())], json!({"error": {"message": "slow down"}})),
+            _ => ok("{}"),
+        })
+        .await;
+        let (p, w, _) = setup(&[&busy]).await;
+        let t = std::time::Instant::now();
+        p.chat(Role::Primary, &ask(), call(&w)).await.unwrap();
+        assert!(hits.load(SeqCst) == 2 && t.elapsed() >= Duration::from_secs(1));
+    }
+
+    #[test]
+    fn transcripts_are_judged_before_they_are_believed() {
+        let sure = |v: Value| whispered(&v).sure;
+        assert!(sure(whisper("Arabic", "مرحبا كيف حالك", -0.1)) > Speech::CLEAR);
+        assert_eq!(sure(whisper("kazakh", "бір екі", -0.1)), 0.0, "what it calls Kurdish");
+        assert!(sure(whisper("english", "mumble", -1.6)) < Speech::CLEAR);
+        let quiet = |language: &str, text: &str, silent: f64| {
+            let mut v = whisper(language, text, -0.1);
+            v["segments"][0]["no_speech_prob"] = json!(silent);
+            sure(v)
+        };
+        for (l, t) in [("english", " Thank you."), ("turkish", "İzlediğiniz için teşekkür ederim."), ("turkish", "Altyazı M.K.")] {
+            assert!(quiet(l, t, 0.2) < Speech::ROUGH, "{t} is what it writes when it hears nothing");
+        }
+        assert!(quiet("english", "Thank you.", 0.0) > Speech::CLEAR, "people do say thank you");
+        assert!(quiet("english", "anything at all", 0.9) < Speech::ROUGH);
+        assert!(whispered(&whisper("english", " .", -0.1)).text.is_empty(), "noise");
+        let mut v = whisper("english", "no no no no no no no no no", -0.1);
+        v["segments"][0]["compression_ratio"] = json!(9.0);
+        assert!(sure(v) < Speech::ROUGH, "it got stuck");
+
+        let s = told("**language:** Kurmanji\n**sure:** 95%\n**words:** tu çawa yî?\n**english:** how are you?", "gemini-helium");
+        assert_eq!((s.text.as_str(), s.language.as_str(), s.english.as_str(), s.sure), ("tu çawa yî?", "Kurmanji", "how are you?", 0.95));
+        assert!(told("language: Kurmanji\nsure: 95\nwords: a\nenglish: b", "gemini-3.5-flash-lite").sure < Speech::CLEAR);
+        assert!(told("language: Music\nsure: 99\nwords:\nenglish:", "gemini-helium").sure < Speech::ROUGH, "nobody spoke");
+        assert!(told("I am sorry, I cannot do that.", "gemini-helium").sure < Speech::ROUGH);
     }
 
     #[test]

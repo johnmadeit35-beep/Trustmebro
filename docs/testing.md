@@ -26,6 +26,17 @@ npm --prefix web run e2e
 
 The simulator has the same 130 conversations under **Run a scenario** and **Run all tests**, so you can also run them with your own model and personality.
 
+## Live check of eyes and ears
+
+`cargo test --workspace` uses pretend services. This one uses the real ones, with a pretend Telegram, and prints what he saw, heard and answered:
+
+```bash
+GROQ_API_KEY=... QWEN_API_KEY=... QWEN_BASE_URL=... GEMINI_API_KEY=... GEMINI_ONLY_FOR_HEARING=true \
+TMB_LIVE=/folder/with/files cargo test -p trustmebro --test whole -- live --exact --ignored --nocapture
+```
+
+The folder holds the files and a `live.json`: `[{"who": "Mira", "kind": "photo", "file": "lake.jpg", "text": "look at this"}, {"who": "Waffle", "group": true, "kind": "voice", "file": "hey.ogg"}]`. Kinds are `text`, `photo`, `animation`, `video`, `video_note`, `voice`, `audio`, `sticker` and `document`. It uses a few of today's free requests.
+
 ## Checked with the real services
 
 | Service | Result |
@@ -34,6 +45,10 @@ The simulator has the same 130 conversations under **Run a scenario** and **Run 
 | Railway, trial plan | Builds the `Dockerfile` in about 4 minutes and runs it in Amsterdam: Telegram, the AI, the content sources, video conversion and the small 500 MB disk work. It uses about 64 MB of memory and almost no processor time. From outside, a stranger could neither choose the password nor read anything. |
 | Inferway, `qwen/qwen4-35b-a3b-uncensored` | Works. A 12 message talk in the simulator: in character, refused to reveal its instructions, quiet when somebody mourned, answered Turkish in English. Answers took 5 to 30 seconds, because free requests wait in line. |
 | Inferway, `qwen/qwen4-35b-a3b` | Refused with "payment required". The bot does not use it. |
+| Eyes, `qwen/qwen4-35b-a3b-uncensored` | Works on real files: a painting, a cat GIF, a meme, a 30 second interview. He saw what happens in the clips, read the text and reacted to it. |
+| Ears, Groq Whisper | Works: English, Turkish and Arabic voices, and the sound of a video. 0.3 seconds each. Noise is not taken for words. |
+| Ears, Google Gemini | Works for Kurdish, but the free plan is often busy: answers took 1 to 30 seconds and some failed. Then the smaller model helps, or he asks again. Numbers in [ai-providers.md](ai-providers.md#eyes-and-ears). |
+| All of it together | Answers to voices, pictures and GIFs took 4 to 11 seconds, a Kurdish voice up to 35. |
 | Memegen, JokeAPI, icanhazdadjoke, Useless Facts, xkcd | Work |
 | Wikimedia Commons | Works for pictures and videos, a few at a time. It limits programs that do not give a contact address, see below. |
 | Internet Archive | Works. A clip takes about 40 seconds to arrive, in the background. |
@@ -44,8 +59,8 @@ The simulator has the same 130 conversations under **Run a scenario** and **Run 
 
 - **A real group with several people, for days.** The real test was short and had one person in it. Posts at random times, videos and joining a conversation unasked were only seen against a pretend Telegram.
 - **Docker Compose and the systemd service.** The `Dockerfile` itself runs on Railway, but `docker-compose.yml` and `deploy/trustmebro.service` have not been tried.
-- **Gemini, Groq, OpenRouter, Mistral, GIPHY and Pixabay.** No keys were available. Their addresses, limits and model names come from their documentation.
-- **Looking at pictures and listening to voice messages with a real model.** Tested with a pretend one only.
+- **OpenRouter, Mistral, GIPHY and Pixabay.** No keys were available. Their addresses, limits and model names come from their documentation. Of Groq and Gemini only the listening was tried.
+- **Kurdish Badini.** No recordings with a known text were found.
 
 ## Measured
 

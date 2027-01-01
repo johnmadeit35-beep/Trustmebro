@@ -247,10 +247,15 @@ impl Link {
 
     /// Fetches a file members posted, with a size limit.
     pub async fn download(&self, file_id: &str, max: usize) -> Result<Vec<u8>> {
-        match self {
-            Link::Telegram(t) => t.fetch(file_id, max).await,
-            _ => bail!("there is nothing to download here"),
+        let Link::Telegram(t) = self else { bail!("there is nothing to download here") };
+        for wait in [500, 1500] {
+            match t.fetch(file_id, max).await {
+                // Trying again does not make a file smaller.
+                Err(e) if !e.to_string().contains("too ") => tokio::time::sleep(Duration::from_millis(wait)).await,
+                r => return r,
+            }
         }
+        t.fetch(file_id, max).await
     }
 }
 

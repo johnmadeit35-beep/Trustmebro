@@ -81,7 +81,7 @@ pub async fn fill(w: &World) -> Result<()> {
         let p = tmb_brain::settings::PRESETS.iter().find(|p| p.0 == *preset).map(|p| p.2.clone()).unwrap_or_default();
         let settings = json!({"preset": preset, "personality": p, "quiet_from": if i == 3 { "03:00" } else { "01:00" }});
         let perms = json!({"text": true, "photos": i != 2, "videos": true, "stickers": true, "gifs": true, "admin": i == 1, "reads_all": true, "sees_reactions": i == 1, "checked": at});
-        sqlx::query("INSERT INTO groups(id, title, kind, permissions, settings, joins, joined_at, last_activity) VALUES (?,?,'supergroup',?,?,1,?,?)")
+        sqlx::query("INSERT INTO groups(id, title, kind, permissions, settings, joins, joined_at, last_activity, told) VALUES (?,?,'supergroup',?,?,1,?,?,1)")
             .bind(id).bind(title).bind(perms.to_string()).bind(settings.to_string()).bind(at - (20 + i as i64 * 9) * DAY).bind(at - r.random_range(60..3000)).execute(&mut *tx).await?;
         let here: Vec<_> = PEOPLE.iter().filter(|p| p.3.contains(&i)).collect();
         for (k, m) in here.iter().enumerate() {

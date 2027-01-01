@@ -35,6 +35,9 @@ pub enum Sniffed {
     Ogg,
     Avi,
     Gzip,
+    Mp3,
+    Wav,
+    Flac,
 }
 impl Sniffed {
     pub fn is_image(self) -> bool {
@@ -42,6 +45,10 @@ impl Sniffed {
     }
     pub fn is_clip(self) -> bool {
         matches!(self, Sniffed::Gif | Sniffed::Mp4 | Sniffed::Webm | Sniffed::Avi)
+    }
+    /// MP4 and WebM can be sound as well, but they count as clips.
+    pub fn is_sound(self) -> bool {
+        matches!(self, Sniffed::Ogg | Sniffed::Mp3 | Sniffed::Wav | Sniffed::Flac)
     }
 }
 
@@ -57,6 +64,9 @@ pub fn sniff(b: &[u8]) -> Option<Sniffed> {
         [0x1A, 0x45, 0xDF, 0xA3, ..] => Sniffed::Webm,
         [b'O', b'g', b'g', b'S', ..] => Sniffed::Ogg,
         [0x1F, 0x8B, ..] => Sniffed::Gzip,
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'A', b'V', b'E', ..] => Sniffed::Wav,
+        [b'f', b'L', b'a', b'C', ..] => Sniffed::Flac,
+        [b'I', b'D', b'3', ..] | [0xFF, 0xFB | 0xFA | 0xF3 | 0xF2 | 0xF1 | 0xF9, ..] => Sniffed::Mp3,
         _ => return None,
     })
 }
@@ -98,6 +108,8 @@ pub struct Media {
     pub ffprobe: Option<PathBuf>,
     pub ytdlp: Option<PathBuf>,
     pub tmp: PathBuf,
+    /// Leaves temporary files where they are, to find out why one does not work.
+    pub keep: bool,
     /// One heavy job at a time. This runs next to games on a home PC or on a tiny server.
     jobs: Arc<Semaphore>,
 }
@@ -150,6 +162,21 @@ pub fn jpeg(img: &DynamicImage, max_side: u32, quality: u8) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// Leaves out frames that look like the one before, so a clip that stands still costs one look and not eight.
+pub fn distinct(frames: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    let mut last: Option<u64> = None;
+    let new = |f: &Vec<u8>| {
+        let Ok(img) = decode(f) else { return false };
+        let h = dedupe::phash(&img);
+        let other = last.is_none_or(|l| (l ^ h).count_ones() > 2);
+        if other {
+            last = Some(h);
+        }
+        other
+    };
+    frames.into_iter().filter(new).collect()
+}
+
 impl Media {
     pub fn new(home: &Path, data: &Path) -> Result<Media> {
         let mut dirs = vec![home.join("tools")];
@@ -163,12 +190,13 @@ impl Media {
             ffprobe: find("ffprobe", &dirs),
             ytdlp: find("yt-dlp", &dirs),
             tmp,
+            keep: false,
             jobs: Arc::new(Semaphore::new(1)),
         })
     }
 
     pub fn temp(&self, ext: &str) -> Temp {
-        Temp(self.tmp.join(unique(ext)))
+        Temp(self.tmp.join(unique(ext)), self.keep)
     }
 
     /// Runs a helper program at low priority with a time limit, without our credentials in its environment.
@@ -409,6 +437,36 @@ impl Media {
         Ok(out)
     }
 
+    /// The sound of a file as speech services like it: WAV, one channel, 16 kHz. `None` when there is only silence.
+    pub async fn sound(&self, p: &Path, seconds: u32) -> Result<Option<Vec<u8>>> {
+        let (src, t) = (p.to_string_lossy(), seconds.to_string());
+        let a =
+            ["-protocol_whitelist", "file", "-t", &t, "-i", &*src, "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"];
+        let pcm = self.ff(&a, 60).await?;
+        // A tenth of a second that is louder than the hiss of a muted microphone.
+        let loud = pcm.chunks(3200).any(|c| {
+            let sum: f64 = c.as_chunks().0.iter().map(|b| (i16::from_le_bytes(*b) as f64).powi(2)).sum();
+            (sum / (c.len() / 2).max(1) as f64).sqrt() > 100.0
+        });
+        if !loud {
+            return Ok(None);
+        }
+        let n = pcm.len() as u32;
+        let mut wav = Vec::with_capacity(pcm.len() + 44);
+        wav.extend(b"RIFF");
+        wav.extend((n + 36).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        // Header size, then: PCM, one channel, samples a second, bytes a second, bytes and bits a sample.
+        wav.extend(16u32.to_le_bytes());
+        wav.extend([1u16, 1].iter().flat_map(|x| x.to_le_bytes()));
+        wav.extend([16_000u32, 32_000].iter().flat_map(|x| x.to_le_bytes()));
+        wav.extend([2u16, 16].iter().flat_map(|x| x.to_le_bytes()));
+        wav.extend(b"data");
+        wav.extend(n.to_le_bytes());
+        wav.extend(pcm);
+        Ok(Some(wav))
+    }
+
     /// Re-encodes a picture. That drops location data and anything hidden behind the image.
     pub async fn picture(&self, bytes: Vec<u8>, dir: &Path) -> Result<Ready> {
         let dir = dir.to_path_buf();
@@ -488,7 +546,7 @@ impl Media {
                 info = tokio::fs::read(e.path()).await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
                 tokio::fs::remove_file(e.path()).await.ok();
             } else {
-                file = Some(Temp(e.path()));
+                file = Some(Temp(e.path(), self.keep));
             }
         }
         ran.map_err(|e| {
@@ -581,11 +639,13 @@ impl Media {
     }
 }
 
-/// A file that disappears when it goes out of scope.
-pub struct Temp(pub PathBuf);
+/// A file that disappears when it goes out of scope, unless it is to be kept.
+pub struct Temp(pub PathBuf, bool);
 impl Drop for Temp {
     fn drop(&mut self) {
-        std::fs::remove_file(&self.0).ok();
+        if !self.1 {
+            std::fs::remove_file(&self.0).ok();
+        }
     }
 }
 
@@ -609,6 +669,22 @@ pub mod tests {
         for bad in [b"#EXTM3U\n".as_slice(), b"<svg onload=x>", b"MZ\x90\0", b"<?php", b""] {
             assert_eq!(sniff(bad), None);
         }
+        for (head, kind) in
+            [(b"RIFF\0\0\0\0WAVE".as_slice(), Sniffed::Wav), (b"ID3\x04", Sniffed::Mp3), (b"fLaC", Sniffed::Flac), (b"OggS", Sniffed::Ogg)]
+        {
+            assert!(sniff(head) == Some(kind) && sniff(head).unwrap().is_sound() && !sniff(head).unwrap().is_image());
+        }
+    }
+
+    #[test]
+    fn a_clip_that_stands_still_needs_one_look() {
+        let frame = |f: &dyn Fn(u32, u32) -> u8| {
+            jpeg(&DynamicImage::ImageLuma8(image::GrayImage::from_fn(160, 120, |x, y| image::Luma([f(x, y)]))), 160, 80).unwrap()
+        };
+        let (a, b) = (frame(&|x, _| (x * 3 / 2) as u8), frame(&|x, y| if (x / 40 + y / 30) % 2 == 0 { 250 } else { 5 }));
+        assert_eq!(distinct(vec![a.clone(), a.clone(), a.clone()]).len(), 1);
+        assert_eq!(distinct(vec![a.clone(), a.clone(), b.clone(), b.clone(), a]).len(), 3);
+        assert!(distinct(vec![b"broken".to_vec()]).is_empty());
     }
 
     #[tokio::test]

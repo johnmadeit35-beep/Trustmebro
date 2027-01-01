@@ -130,7 +130,7 @@ async fn overview(State(app): S) -> R {
         .or(first.and_then(|p| p.default_model(tmb_brain::providers::Role::Primary)));
     Ok(Json(json!({
         "status": w.status().await?, "usage": app.core.meter.last(), "uptime": at - app.core.started,
-        "groups": sqlx::query_scalar::<_, i64>("SELECT count(*) FROM groups WHERE status = 'active'").fetch_one(db).await?,
+        "groups": sqlx::query_scalar::<_, i64>("SELECT count(*) FROM groups WHERE status = 'active' AND kind <> 'private'").fetch_one(db).await?,
         "today": {
             "sent": sent.iter().map(|x| x.1).sum::<i64>(), "replies": replies, "silent": silent, "memes": n(&["meme", "picture", "gif"]), "videos": n(&["video"]), "stickers": n(&["sticker"]),
             "ai_requests": calls, "tokens": tokens, "estimated": estimated, "latency_ms": latency.map(|l| l as i64),
@@ -299,7 +299,8 @@ async fn describe(w: &World, g: &groups::Group, s: &GroupSettings, at: i64) -> R
 async fn list(State(app): S) -> R {
     let w = app.world();
     let d = groups::defaults(&w.db).await?;
-    let all: Vec<groups::Group> = sqlx::query_as("SELECT * FROM groups ORDER BY status, last_activity DESC").fetch_all(&w.db).await?;
+    let all: Vec<groups::Group> =
+        sqlx::query_as("SELECT * FROM groups WHERE kind <> 'private' ORDER BY status, last_activity DESC").fetch_all(&w.db).await?;
     let mut out = vec![];
     for g in &all {
         out.push(describe(&w, g, &GroupSettings::merged(&d, &g.settings), now()).await?);
@@ -693,7 +694,7 @@ async fn memories(State(app): S, Query(f): Query<Seek>) -> R {
     let q =
         f.q.as_deref().map(|q| text::words(q).iter().map(|x| format!("\"{x}\"*")).collect::<Vec<_>>().join(" ")).filter(|q| !q.is_empty());
     let sql = "FROM memories m JOIN groups g ON g.id = m.group_id LEFT JOIN members p ON p.group_id = m.group_id AND p.user_id = m.member_id
-         WHERE (?1 IS NULL OR m.id IN (SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?1)) AND (?2 IS NULL OR m.group_id = ?2) AND (?3 IS NULL OR m.member_id = ?3) AND (?4 IS NULL OR m.kind = ?4) AND (?5 IS NULL OR m.consent = ?5)";
+         WHERE g.kind <> 'private' AND (?1 IS NULL OR m.id IN (SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?1)) AND (?2 IS NULL OR m.group_id = ?2) AND (?3 IS NULL OR m.member_id = ?3) AND (?4 IS NULL OR m.kind = ?4) AND (?5 IS NULL OR m.consent = ?5)";
     let some = |s: &Option<String>| s.clone().filter(|x| !x.is_empty());
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT m.id, m.group_id, m.member_id, m.kind, m.key, m.value, m.consent, m.confidence, m.created_at, m.confirmed_at, m.expires_at, g.title AS group_title, p.name AS member_name {sql} ORDER BY m.consent = 'pending' DESC, m.confirmed_at DESC LIMIT ?6 OFFSET ?7")))
         .bind(&q)
@@ -831,7 +832,7 @@ async fn clear(State(app): S, _: Sure, Json(c): Json<Clear>) -> R {
 
 pub async fn people(w: &World, group: Option<i64>) -> Result<Vec<Value>> {
     let all: Vec<memory::Member> =
-        sqlx::query_as("SELECT * FROM members WHERE (?1 IS NULL OR group_id = ?1) ORDER BY last_seen DESC LIMIT 500")
+        sqlx::query_as("SELECT * FROM members WHERE (?1 IS NULL OR group_id = ?1) AND group_id NOT IN (SELECT id FROM groups WHERE kind = 'private') ORDER BY last_seen DESC LIMIT 500")
             .bind(group)
             .fetch_all(&w.db)
             .await?;

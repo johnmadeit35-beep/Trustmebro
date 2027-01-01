@@ -7,7 +7,7 @@ import { useLive } from '../lib/live.ts'
 import type { Provider, ProviderPreset } from '../lib/types.ts'
 import { type AiData, AiEditor, isFree, modelsOf } from '../models.tsx'
 import { SortList } from '../sort.tsx'
-import { Area, Badge, Button, Dialog, Empty, Field, Input, Load, Menu, Meter, Notice, NumberInput, Page, Panel, Skeleton, Switch, type Tone, confirm } from '../ui.tsx'
+import { Area, Badge, Button, Dialog, Empty, Field, Input, Load, Menu, Meter, Notice, NumberInput, Page, Panel, Skeleton, Switch, Toggle, type Tone, confirm } from '../ui.tsx'
 
 type Data = AiData & { presets: ProviderPreset[] }
 type Probe = { ok: boolean; text?: string; model: string; ms?: number; tokens?: number; estimated?: boolean; error?: string }
@@ -101,12 +101,12 @@ const Used = ({ label, n, max }: { label: string; n: number; max: number }) => (
 )
 
 function Edit({ p, onClose }: { p: Provider; onClose: () => void }) {
-  const [v, setV] = useState({ label: p.label, base_url: p.base_url, key: '', free: p.free_models.join('\n'), rpm: p.rpm, rpd: p.rpd, daily_tokens: p.daily_tokens, timeout_s: p.timeout_s })
+  const [v, setV] = useState({ label: p.label, base_url: p.base_url, key: '', free: p.free_models.join('\n'), rpm: p.rpm, rpd: p.rpd, daily_tokens: p.daily_tokens, timeout_s: p.timeout_s, hearing_only: p.hearing_only })
   const [act, busy] = useAct()
   const set = (c: Partial<typeof v>) => setV((o) => ({ ...o, ...c }))
   const moved = v.base_url.trim() !== p.base_url
   const save = () => void act(async () => {
-    await send('PATCH', `/api/providers/${p.id}`, { label: v.label, base_url: v.base_url.trim(), key: v.key.trim() || undefined, free_models: v.free.split('\n').map((x) => x.trim()).filter(Boolean), rpm: v.rpm, rpd: v.rpd, daily_tokens: v.daily_tokens, timeout_s: v.timeout_s })
+    await send('PATCH', `/api/providers/${p.id}`, { label: v.label, base_url: v.base_url.trim(), key: v.key.trim() || undefined, free_models: v.free.split('\n').map((x) => x.trim()).filter(Boolean), rpm: v.rpm, rpd: v.rpd, daily_tokens: v.daily_tokens, timeout_s: v.timeout_s, hearing_only: v.hearing_only })
     return true
   }, 'Saved').then((ok) => ok && onClose())
   return (
@@ -123,6 +123,7 @@ function Edit({ p, onClose }: { p: Provider; onClose: () => void }) {
           <Field label="Patience" hint="Seconds"><NumberInput label="Timeout in seconds" min={3} max={300} value={v.timeout_s} onDone={(timeout_s) => set({ timeout_s })} /></Field>
         </div>
         <p className="-mt-1 text-xs text-dim">0 means no limit of your own. The bot always respects the limits the provider reports.</p>
+        <Toggle label="Only for voices" hint="This service gets recordings, never chat text or pictures." on={v.hearing_only} onChange={(hearing_only) => set({ hearing_only })} />
       </div>
     </Dialog>
   )
@@ -174,7 +175,7 @@ function Add({ open, onClose, presets }: { open: boolean; onClose: () => void; p
 
 const TASK: Record<string, string> = { answer: 'A short answer', roast: 'A joke in character', json: 'Following a format' }
 function Benchmark({ d }: { d: Data }) {
-  const options = d.providers.filter((p) => p.enabled).flatMap((p) => modelsOf(p).filter((m) => !d.ai.free_only || isFree(p, m)).filter((m) => !/embed|whisper|tts/i.test(m)).map((m) => ({ provider: p.id, model: m, label: p.label })))
+  const options = d.providers.filter((p) => p.enabled && !p.hearing_only).flatMap((p) => modelsOf(p).filter((m) => !d.ai.free_only || isFree(p, m)).filter((m) => !/embed|whisper|tts/i.test(m)).map((m) => ({ provider: p.id, model: m, label: p.label })))
   const [pick, setPick] = useState<string[]>([])
   const [rows, setRows] = useState<Bench[] | null>(null)
   const [act, busy] = useAct()

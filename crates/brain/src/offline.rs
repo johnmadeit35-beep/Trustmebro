@@ -24,6 +24,54 @@ pub struct Ask<'a> {
     pub now: i64,
 }
 
+/// Why a file could not be looked at or listened to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Missed {
+    /// Switched off, or nobody can do it right now.
+    Off,
+    Large,
+    /// A kind of file he cannot open.
+    Unknown,
+    /// It was tried, and nothing could be made out.
+    Unclear,
+}
+
+/// What he says then, to people who are waiting for an answer. Honest lines only, never a guess.
+pub fn missed(kind: &str, why: Missed) -> &'static [&'static str] {
+    match (kind, why) {
+        ("voice", Missed::Off) => &[
+            "cant listen right now\njust type it",
+            "my ears are off duty\ntype it out for me",
+            "no sound on my end at the moment\nwrite it down",
+        ],
+        ("voice", Missed::Large) => {
+            &["thats longer than my attention span\ngive me the short version", "too much audio for one frog\nwhats the short version"]
+        }
+        ("voice", _) => &[
+            "wait i couldnt hear that properly\nwhat did you say",
+            "that one went straight past me\nsay it again",
+            "didnt catch that at all\nmaybe type it",
+            "sorry what\none more time please",
+            "i only got static\nwhat did you say",
+        ],
+        ("video", Missed::Large) => {
+            &["that video is too big for me\nsend a shorter one", "my storage said no to that video\ngot a smaller one"]
+        }
+        (_, Missed::Large) => &["that file is too big for me", "too heavy for me to open\ngot a smaller one"],
+        ("video" | "gif", _) => &[
+            "i cant quite make out whats happening in that one",
+            "that wont play on my side\nwhat happens in it",
+            "i see something moving and thats about it\nwhat is it",
+        ],
+        ("file", _) => &["cant open that kind of file\nwhats in it", "i dont have the program for that\nwhat is it"],
+        _ => &[
+            "i cant really make out whats in that picture\nwhat am i looking at",
+            "that picture wont load on my side\nwhat is it",
+            "i cant quite see that one\nwhats on it",
+        ],
+    }
+}
+
 /// `{x}` is the thing the message is about. Lines using it are skipped when nothing was found.
 fn bank(s: Situation) -> &'static [&'static str] {
     match s {

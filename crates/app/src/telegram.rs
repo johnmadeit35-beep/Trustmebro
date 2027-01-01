@@ -1,7 +1,8 @@
 //! Listening to Telegram: long polling, turning updates into plain messages, joining and leaving groups.
 use crate::events::Level;
 use crate::link::{Fail, Item, Link, To};
-use crate::worker::{Item as Heard, Media};
+use crate::senses::Media;
+use crate::worker::Item as Heard;
 use crate::world::{TelegramCfg, World};
 use crate::{automation, library, now, studio};
 use anyhow::{Context, Result};
@@ -24,8 +25,8 @@ use tmb_brain::{Incoming, db, groups};
 const UPDATES: [AllowedUpdate; 4] =
     [AllowedUpdate::Message, AllowedUpdate::EditedMessage, AllowedUpdate::MyChatMember, AllowedUpdate::MessageReaction];
 
-/// The first message in a new group, word for word as designed. It is also the notice that an AI reads along.
-pub const INTRO: &str = "yo who added me 💀\n\nim trustmebro\n\ni drop memes videos and occasionally roast people\n\ni can read group messages and use external ai to reply\n\ntell me to leave you alone whenever you want\n\nno commands needed just let me cook\n\nsource? trust me bro";
+/// The first message in a new group, as designed. It is also the notice that an AI reads, listens and looks along.
+pub const INTRO: &str = "yo who added me 💀\n\nim trustmebro\n\ni drop memes videos and occasionally roast people\n\ni can read group messages hear voice messages and see pictures gifs and videos\n\ni use external ai for that and to reply\n\ntell me to leave you alone whenever you want\n\nno commands needed just let me cook\n\nsource? trust me bro";
 const AGAIN: [&str; 8] = [
     "unemployment didnt last long",
     "my lawyer advised me against returning",
@@ -36,8 +37,13 @@ const AGAIN: [&str; 8] = [
     "the witness protection program let me go",
     "round two nobody learned anything",
 ];
-const DISCLOSURE: &str =
-    "same deal as before\ni can read group messages and use external ai to reply\ntell me to leave you alone whenever you want";
+const DISCLOSURE: &str = "same deal as before\ni can read group messages hear voice messages and see pictures gifs and videos\ni use external ai for that and to reply\ntell me to leave you alone whenever you want";
+
+/// For groups that met him before he could see and hear.
+pub const SENSES: &str = "heads up i got eyes and ears\n\ni can hear voice messages and see pictures gifs and videos in here now\n\ni use external ai for that same as for my replies\n\ntell me to leave you alone whenever you want";
+
+/// The same notice for somebody who writes to him alone.
+const JUST_US: &str = "yo its just us in here\n\nim trustmebro\n\nsend me text voice messages pictures gifs or videos\ni can see and hear\n\ni use external ai for that and to reply\n\nnothing from this chat goes to your groups\n\nsay forget everything about me whenever you want";
 
 pub fn intro(joins: i64) -> String {
     if joins <= 1 { INTRO.into() } else { format!("{}\n\n{DISCLOSURE}", AGAIN[(joins - 2) as usize % AGAIN.len()]) }
@@ -130,7 +136,7 @@ async fn online(w: &World, yes: bool, text: &str) {
 async fn handle(w: &Arc<World>, me: &Me, u: UpdateKind) -> Result<()> {
     match u {
         UpdateKind::Message(m) => message(w, me, m).await,
-        UpdateKind::EditedMessage(m) if m.chat.is_group() || m.chat.is_supergroup() => {
+        UpdateKind::EditedMessage(m) => {
             let text = m.text().or(m.caption()).unwrap_or("");
             w.brain.edited(m.chat.id.0, m.id.0 as i64, text).await
         }
@@ -143,7 +149,7 @@ async fn handle(w: &Arc<World>, me: &Me, u: UpdateKind) -> Result<()> {
 async fn message(w: &Arc<World>, me: &Me, m: Message) -> Result<()> {
     let id = m.chat.id.0;
     if m.chat.is_private() {
-        return private(w, &m).await;
+        return private(w, me, &m).await;
     }
     if !m.chat.is_group() && !m.chat.is_supergroup() {
         return Ok(());
@@ -188,8 +194,9 @@ pub fn convert(me: &Me, m: &Message, at: i64) -> Option<Heard> {
         None => (from.id.0 as i64, from.full_name(), from.username.clone()),
     };
     let media = media_of(m);
+    let private = m.chat.is_private();
     let mut text = m.text().or(m.caption()).map(str::to_string).unwrap_or_default();
-    let kind = media.as_ref().map(|x| x.kind).unwrap_or(if m.document().is_some() || m.audio().is_some() { "file" } else { "text" });
+    let kind = media.as_ref().map_or("text", Media::stored);
     if let Some(s) = m.sticker() {
         text = s.emoji.clone().unwrap_or_default();
     }
@@ -197,7 +204,7 @@ pub fn convert(me: &Me, m: &Message, at: i64) -> Option<Heard> {
         return None;
     }
     let mine = me.username();
-    let (mut to_bot, mut to_other) = (false, false);
+    let (mut to_bot, mut to_other) = (private, false);
     let ents = m.parse_entities().or_else(|| m.parse_caption_entities()).unwrap_or_default();
     for e in &ents {
         match e.kind() {
@@ -211,7 +218,7 @@ pub fn convert(me: &Me, m: &Message, at: i64) -> Option<Heard> {
     if text.starts_with('/') {
         // Commands are not needed, but someone who types /start@me still wants an answer.
         let (cmd, rest) = text.split_once(char::is_whitespace).unwrap_or((&text, ""));
-        let mine = cmd.split_once('@').is_some_and(|(_, n)| n.eq_ignore_ascii_case(mine));
+        let mine = cmd.split_once('@').map_or(private, |(_, n)| n.eq_ignore_ascii_case(mine));
         if !mine {
             return None;
         }
@@ -236,6 +243,9 @@ pub fn convert(me: &Me, m: &Message, at: i64) -> Option<Heard> {
             username,
             text,
             kind: kind.into(),
+            about: media.as_ref().map(|x| x.name.clone()).unwrap_or_default(),
+            quote: m.quote().filter(|q| q.is_manual).map(|q| q.text.clone()).unwrap_or_default(),
+            parent_text: parent.and_then(|p| p.text().or(p.caption())).unwrap_or_default().to_string(),
             reply_to: parent.map(|p| p.id.0 as i64),
             at: sent.min(at),
             to_bot,
@@ -250,20 +260,17 @@ pub fn convert(me: &Me, m: &Message, at: i64) -> Option<Heard> {
 }
 
 fn media_of(m: &Message) -> Option<Media> {
-    let make = |kind, id: &teloxide::types::FileMeta, seconds: u32| {
-        Some(Media { kind, file_id: id.id.0.clone(), size: id.size as usize, seconds })
+    let make = |kind, f: &teloxide::types::FileMeta, seconds: u32| {
+        Some(Media { kind, file_id: f.id.0.clone(), unique: f.unique_id.0.clone(), size: f.size as usize, seconds, name: String::new() })
     };
-    let thumb = |kind, t: &Option<PhotoSize>| t.as_ref().and_then(|t| make(kind, &t.file, 0));
     if let Some(p) = m.photo() {
         let best = p.iter().filter(|x| x.width.max(x.height) <= 1280).max_by_key(|x| x.width * x.height).or(p.first())?;
         return make("photo", &best.file, 0);
     }
     if let Some(s) = m.sticker() {
-        return if s.is_animated() || s.is_video() {
-            thumb("sticker", &s.thumbnail).or_else(|| make("sticker", &s.file, 0))
-        } else {
-            make("sticker", &s.file, 0)
-        };
+        // Animated stickers are drawings in a format of their own. Telegram's small preview shows what they are about.
+        let preview = s.thumbnail.as_ref().filter(|_| s.is_animated()).map_or(&s.file, |t: &PhotoSize| &t.file);
+        return make("sticker", preview, 0);
     }
     if let Some(a) = m.animation() {
         return make("gif", &a.file, a.duration.seconds());
@@ -272,46 +279,92 @@ fn media_of(m: &Message) -> Option<Media> {
         return make("video", &v.file, v.duration.seconds());
     }
     if let Some(v) = m.video_note() {
-        return make("video", &v.file, v.duration.seconds());
+        return make("round", &v.file, v.duration.seconds());
     }
-    m.voice().and_then(|v| make("voice", &v.file, v.duration.seconds()))
+    if let Some(v) = m.voice() {
+        return make("voice", &v.file, v.duration.seconds());
+    }
+    let named = |name: String| move |f: Media| Media { name: name.chars().take(80).collect(), ..f };
+    if let Some(a) = m.audio() {
+        let title = [&a.performer, &a.title].into_iter().flatten().cloned().collect::<Vec<_>>().join(" - ");
+        let name = if title.is_empty() { a.file_name.clone().unwrap_or_default() } else { title };
+        return make("audio", &a.file, a.duration.seconds()).map(named(name));
+    }
+    let d = m.document()?;
+    let mime = d.mime_type.as_ref().map(|m| m.to_string()).unwrap_or_default();
+    let kind = match mime.split('/').next().unwrap_or("") {
+        _ if mime == "image/gif" => "gif",
+        // Drawings like SVG are text files and cannot be looked at.
+        "image" if !mime.contains("svg") => "photo",
+        "video" => "video",
+        "audio" => "audio",
+        _ => "file",
+    };
+    make(kind, &d.file, 0).map(named(d.file_name.clone().unwrap_or_default()))
 }
 
-/// The bot lives in groups. The owner gets a status line, everybody else one hint a day.
-async fn private(w: &Arc<World>, m: &Message) -> Result<()> {
+/// Somebody writes to him alone. The owner and people he knows from his groups get a real conversation that stays
+/// separate from every group. Strangers get one hint a day, so nobody else uses up the owner's free limits.
+async fn private(w: &Arc<World>, me: &Me, m: &Message) -> Result<()> {
     static TOLD: LazyLock<Mutex<HashMap<i64, i64>>> = LazyLock::new(Mutex::default);
     let Some(u) = m.from.as_ref().filter(|u| !u.is_bot) else { return Ok(()) };
-    let (id, at) = (u.id.0 as i64, now());
-    let owner = TelegramCfg::load(&w.core).await?.owner_id;
-    let gap = if id == owner { 5 } else { tmb_brain::DAY };
-    {
-        let mut told = TOLD.lock().expect("lock");
-        told.retain(|_, t| at - *t < tmb_brain::DAY);
-        if told.get(&id).is_some_and(|t| at - t < gap) {
+    let (id, chat, at) = (u.id.0 as i64, m.chat.id.0, now());
+    let owner = TelegramCfg::load(&w.core).await?.owner_id == id;
+    let say = async |text: &str| drop(w.link.send(To::chat(chat), Item::Text(text)).await);
+    if owner && matches!(m.text().map(|t| t.trim().to_lowercase()).as_deref(), Some("status" | "/status")) {
+        let s = w.status().await?;
+        let (n, state) = (groups::active(&w.db).await?.len(), s["state"].as_str().unwrap_or("unknown").replace('_', " "));
+        say(&format!("hey boss\nstatus {state}\ngroups {n}\neverything else lives in the dashboard")).await;
+        return Ok(());
+    }
+    let known: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ? AND g.kind <> 'private' AND g.status = 'active')",
+    )
+    .bind(id)
+    .fetch_one(&w.db)
+    .await?;
+    if !owner && !known {
+        let first = {
+            let mut told = TOLD.lock().expect("lock");
+            told.retain(|_, t| at - *t < tmb_brain::DAY);
+            told.insert(id, at).is_none()
+        };
+        if first {
+            say("i only talk to people from my groups\nadd me to one and let me cook").await;
+        }
+        return Ok(());
+    }
+    let status: Option<String> = sqlx::query_scalar("SELECT status FROM groups WHERE id = ?").bind(chat).fetch_optional(&w.db).await?;
+    if status.as_deref() != Some("active") {
+        let joins = groups::join(&w.db, chat, &u.full_name(), u.username.as_deref(), "private", at, 0).await?;
+        // A real conversation needs more answers in ten minutes than somebody in a busy group.
+        sqlx::query("UPDATE groups SET settings = '{\"direct_limit\":60}' WHERE id = ? AND settings = '{}'")
+            .bind(chat)
+            .execute(&w.db)
+            .await?;
+        if joins == 1 && !db::get::<bool>(&w.db, "stopped").await? {
+            say(JUST_US).await;
+        }
+        if m.text().is_some_and(|t| t.starts_with("/start")) {
             return Ok(());
         }
-        told.insert(id, at);
     }
-    let text = if id == owner {
-        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM groups WHERE status = 'active'").fetch_one(&w.db).await?;
-        let s = w.status().await?;
-        format!(
-            "hey boss\nstatus {}\ngroups {n}\neverything else lives in the dashboard on your computer",
-            s["state"].as_str().unwrap_or("unknown").replace('_', " ")
-        )
-    } else {
-        "i only work in groups\nadd me to one and let me cook".to_string()
-    };
-    w.link.send(To::chat(m.chat.id.0), Item::Text(&text)).await.ok();
+    if let Some(item) = convert(me, m, at) {
+        w.dispatch(item);
+    }
     Ok(())
 }
 
 async fn membership(w: &Arc<World>, c: ChatMemberUpdated) -> Result<()> {
+    let (was, is) = (c.old_chat_member.is_present(), c.new_chat_member.is_present());
+    let id = c.chat.id.0;
+    if c.chat.is_private() && !is {
+        // Blocked. Whatever is remembered expires like in a group he was removed from.
+        sqlx::query("UPDATE groups SET status = 'left' WHERE id = ?").bind(id).execute(&w.db).await?;
+    }
     if !c.chat.is_group() && !c.chat.is_supergroup() {
         return Ok(());
     }
-    let (was, is) = (c.old_chat_member.is_present(), c.new_chat_member.is_present());
-    let id = c.chat.id.0;
     match (was, is) {
         (false, true) => {
             let cfg = TelegramCfg::load(&w.core).await?;

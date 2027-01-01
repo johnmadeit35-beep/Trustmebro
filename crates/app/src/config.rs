@@ -18,6 +18,11 @@ pub struct Config {
     pub behind_proxy: bool,
     /// An address Wikimedia may write to, if the owner wants to give one.
     pub contact: String,
+    /// The most pictures taken from one clip, and the time limit for looking at or listening to one file.
+    pub video_frames: u32,
+    pub media_timeout: u64,
+    /// Files being looked at are deleted right away. Turned off only to find out why one does not work.
+    pub delete_temp: bool,
     /// Lets sources reach private addresses. Only integration tests set this; there is no setting for it.
     pub allow_private: bool,
     pub open_browser: bool,
@@ -27,10 +32,20 @@ pub fn var(name: &str) -> Option<String> {
     std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
+/// A yes or no. Anything that is not clearly a yes is a no.
+pub fn flag(name: &str) -> Option<bool> {
+    var(name).map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+}
+
+fn number(name: &str, default: u64) -> Result<u64> {
+    var(name).map_or(Ok(default), |v| v.parse().with_context(|| format!("{name} must be a whole number, got \"{v}\"")))
+}
+
 /// Names of variables that hold credentials. Child processes never see them.
-pub const SECRET_VARS: [&str; 9] = [
+pub const SECRET_VARS: [&str; 10] = [
     "TELEGRAM_BOT_TOKEN",
     "QWEN_API_KEY",
+    "VISION_API_KEY",
     "GEMINI_API_KEY",
     "GROQ_API_KEY",
     "OPENROUTER_API_KEY",
@@ -64,6 +79,9 @@ impl Config {
                 .filter(|c| c.is_ascii_graphic() && !"();".contains(*c))
                 .take(100)
                 .collect(),
+            video_frames: number("MAX_VIDEO_FRAMES", 8)?.clamp(1, 16) as u32,
+            media_timeout: number("MEDIA_PROCESSING_TIMEOUT", 120)?.clamp(10, 600),
+            delete_temp: flag("DELETE_TEMP_MEDIA").unwrap_or(true),
             allow_private: false,
             open_browser: false,
         })

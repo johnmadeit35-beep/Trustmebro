@@ -9,7 +9,7 @@ The facts below were checked on 30 December 2026. Free plans change often. The d
 | Provider | Free | Good to know |
 |---|---|---|
 | Google Gemini | several Flash models | Google shows the limits only in your AI Studio account. On the free tier it uses prompts and answers to improve its products, and people may read them. |
-| Groq | 10 requests a minute, 100 a day per model, 200K tokens a day | The fastest. Also turns voice messages into text. |
+| Groq | 10 requests a minute, 100 a day per model, 200K tokens a day | The fastest. Its Whisper models are the ears. |
 | OpenRouter | models whose name ends in `:free`, 20 a minute, 50 a day | 1,000 a day after buying 10 credits once. |
 | Mistral | a free plan for experiments | Limits are shown in your account. |
 | Inferway | 1.5M tokens a day on `qwen/qwen4-35b-a3b-uncensored` | The regular `qwen/qwen4-35b-a3b` is paid. |
@@ -29,6 +29,31 @@ Not usable any more: the Tenor API (closed 30 June 2026) and the free tier of Ce
 
 On top of that there are limits per minute and per day for each provider, and a budget of requests per day for each group. When a provider says "too many requests", the bot waits as long as it was told to.
 
+## Eyes and ears
+
+He needs one model that sees and one that hears. Both are picked automatically, or under **Models and limits**.
+
+| Sense | Model | Measured |
+|---|---|---|
+| Eyes | `qwen/qwen4-35b-a3b-uncensored` (Inferway). It accepts pictures, not videos, so he looks at up to 8 still frames of a clip. | 1 to 2 seconds, about 1,000 tokens a look |
+| Ears | `whisper-large-v3-turbo` (Groq), then `whisper-large-v3` if it was not sure | under a second |
+| Ears for Kurdish | `gemini-helium`, then `gemini-3.5-flash-lite` (Google Gemini) | 1 to 30 seconds, depending on how busy the free plan is |
+
+How well the ears understand real recordings (share of wrong letters):
+
+| Language | Result |
+|---|---|
+| English | very good |
+| Turkish | very good, 0 to 10 % |
+| Arabic | very good, 2 to 8 % |
+| Kurdish Kurmanji | Whisper cannot do it. `gemini-helium` is good (0 to 6 %), the smaller Gemini model is unreliable |
+| Kurdish Sorani | Whisper cannot do it. `gemini-helium` usually gets the meaning (3 to 27 %), the smaller one is rougher |
+| Kurdish Badini | not tested, no recordings were found |
+
+When nobody is sure what was said he asks again instead of guessing. Without a Gemini key he answers Kurdish voices with "what did you say".
+
+The free Groq plan allows 100 recordings a day for each Whisper model. Above 60 he only listens to voices that are meant for him.
+
 ## Local AI with an RTX 5060 Ti (16 GB)
 
 1. Install [Ollama](https://ollama.com/download).
@@ -40,4 +65,4 @@ LM Studio works the same way after you start its local server.
 
 ## What is sent
 
-Only the last few messages that matter for one answer, names as they appear in the group, and memories that may be used. Never your token, keys, settings or other groups. Pictures, stickers, GIFs, videos and voice messages are only sent if you allow each kind under **What may leave this computer**. The bot tells every group in its first message that it uses external AI.
+Only the last few messages that matter for one answer, names as they appear in the group, and memories that may be used. Never your token, keys, settings or other groups. Pictures, stickers, GIFs, videos and voice messages are only sent if you allow each kind under **What may leave this computer**. The bot tells every group in its first message that it uses external AI, sees and hears. Groups from before that are told once, before he listens or looks unasked. A service marked **Only for voices** never gets chat text or pictures.

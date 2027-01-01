@@ -15,7 +15,7 @@ type RunRow = { id: number; at: number; kind: 'run' | 'battle'; name: string; mo
 export const parseModel = (v: string) => { const [p, ...m] = v.split('|'); return { offline: v === 'offline', provider: p === 'live' || p === 'offline' ? null : Number(p), model: m.join('|') } }
 export function useModelOptions() {
   const d = useApi<AiData>('/api/providers').data
-  const models = (d?.providers ?? []).filter((p) => p.enabled).flatMap((p) => modelsOf(p).map((m) => ({ value: `${p.id}|${m}`, label: m, hint: `${p.label}${isFree(p, m) ? ', free' : ', paid'}`, disabled: !!d?.ai.free_only && !isFree(p, m) })))
+  const models = (d?.providers ?? []).filter((p) => p.enabled && !p.hearing_only).flatMap((p) => modelsOf(p).map((m) => ({ value: `${p.id}|${m}`, label: m, hint: `${p.label}${isFree(p, m) ? ', free' : ', paid'}`, disabled: !!d?.ai.free_only && !isFree(p, m) })))
   return { models, ready: models.length > 0 }
 }
 

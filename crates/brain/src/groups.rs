@@ -26,6 +26,14 @@ pub struct Group {
     pub observe_until: i64,
     pub last_activity: Option<i64>,
     pub serious_until: i64,
+    /// The group knows that he can see and hear.
+    pub told: bool,
+}
+impl Group {
+    /// A chat with one person. It is nobody else's business, so lists, plans and posts leave it out.
+    pub fn private(&self) -> bool {
+        self.kind == "private"
+    }
 }
 
 /// 0 is running, 1 is paused, anything else is the time the pause ends.
@@ -54,7 +62,13 @@ pub async fn load(db: &Db, id: i64) -> Result<Option<(Group, GroupSettings)>> {
     Ok(Some((g, s)))
 }
 
+/// Every group he is in, without private chats.
 pub async fn active(db: &Db) -> Result<Vec<(Group, GroupSettings)>> {
+    Ok(everywhere(db).await?.into_iter().filter(|(g, _)| !g.private()).collect())
+}
+
+/// Groups and private chats.
+pub async fn everywhere(db: &Db) -> Result<Vec<(Group, GroupSettings)>> {
     let d = defaults(db).await?;
     let all: Vec<Group> = sqlx::query_as("SELECT * FROM groups WHERE status = 'active' ORDER BY id").fetch_all(db).await?;
     Ok(all.into_iter().map(|g| (GroupSettings::merged(&d, &g.settings), g)).map(|(s, g)| (g, s)).collect())
@@ -63,8 +77,8 @@ pub async fn active(db: &Db) -> Result<Vec<(Group, GroupSettings)>> {
 /// Registers a group, or marks a known one active again. Returns how many times the bot has joined it.
 pub async fn join(db: &Db, id: i64, title: &str, username: Option<&str>, kind: &str, now: i64, observe_min: i64) -> Result<i64> {
     Ok(sqlx::query_scalar(
-        "INSERT INTO groups(id, title, username, kind, joins, joined_at, observe_until) VALUES (?1,?2,?3,?4,1,?5,?6)
-         ON CONFLICT(id) DO UPDATE SET title = ?2, username = ?3, kind = ?4, status = 'active', joins = joins + 1, joined_at = ?5, observe_until = ?6 RETURNING joins",
+        "INSERT INTO groups(id, title, username, kind, joins, joined_at, observe_until, told) VALUES (?1,?2,?3,?4,1,?5,?6,1)
+         ON CONFLICT(id) DO UPDATE SET title = ?2, username = ?3, kind = ?4, status = 'active', joins = joins + 1, joined_at = ?5, observe_until = ?6, told = 1 RETURNING joins",
     )
     .bind(id)
     .bind(title)
