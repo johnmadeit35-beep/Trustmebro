@@ -49,4 +49,4 @@ Rust workspace plus a React dashboard, shipped as one executable (`TrustMeBro.ex
 - **Inferway:** `qwen/qwen4-35b-a3b-uncensored` has a free allowance of 1.5M tokens a day; the regular `qwen/qwen4-35b-a3b` is paid. The `x-inferway-tier` response header says which lane served a call. `reasoning_effort: none` and strict JSON schema both work.
 - **No longer usable:** Tenor API (closed 30 Jun 2026), Cerebras free tier (ended 21 Jul 2026).
 - **Content, no key:** icanhazdadjoke, JokeAPI, uselessfacts, xkcd (CC BY-NC 2.5), memegen.link, Wikimedia Commons, Internet Archive. **Free key:** GIPHY (100 calls/hour, "Powered By GIPHY" required), Pixabay (100/min, cache 24 h).
-- **TikTok and Instagram:** no free authorised discovery API. Import by pasted link only.
+- **TikTok and Instagram:** no free authorised discovery API. Import by pasted public links only. A list of those links may be refreshed; browsing or scraping profiles and hashtags is out.

@@ -183,13 +183,17 @@ function AddDialog({ mode, onClose, cats, dropped }: { mode: 'files' | 'link' | 
         </form>
       )}
       {tab === 'link' && (job ? <ImportWatch id={job} onDone={() => (setJob(null), setLink(''), setMine(false))} /> : (
-        <form className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), void act(() => send<{ import: number }>('POST', '/api/content/link', { link, category, allowed: mine })).then((r) => r && setJob(r.import)))}>
-          <Field label="TikTok or Instagram link" hint="Public posts only. Private or login-only posts are not possible, and nothing works around that."><Input value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" placeholder="https://www.tiktok.com/@you/video/..." /></Field>
+        <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void act(() => send<{ import: number; imports?: number[] }>('POST', '/api/content/link', { link, category, allowed: mine })).then((r) => {
+          if (!r) return
+          if ((r.imports?.length ?? 1) > 1) { toast.ok(`${r.imports!.length} reels are being fetched`); close() }
+          else setJob(r.import)
+        }) }}>
+          <Field label="TikTok or Instagram links" hint="One public joke reel per line. Private or login-only posts are not possible, and nothing works around that."><Area value={link} onChange={(e) => setLink(e.target.value)} rows={5} placeholder="https://www.tiktok.com/@you/video/..." /></Field>
           <label className="flex items-start gap-3 rounded-lg border border-line p-3 text-[0.8125rem]">
             <input type="checkbox" className="mt-0.5 size-4 accent-[var(--solid)]" checked={mine} onChange={(e) => setMine(e.target.checked)} />
-            <span>I made this post, or its author allowed me to share it.<span className="block text-xs text-dim">These platforms do not allow automatic collecting, so every link is your own decision.</span></span>
+            <span>I made these posts, or their authors allowed me to share them.<span className="block text-xs text-dim">These platforms do not allow automatic collecting, so every link is your own decision. Approved reels are what the auto sender posts.</span></span>
           </label>
-          <Button type="submit" look="solid" icon={Link2} className="self-start" busy={busy} disabled={!link.trim() || !mine}>Fetch and preview</Button>
+          <Button type="submit" look="solid" icon={Link2} className="self-start" busy={busy} disabled={!link.trim() || !mine}>{link.trim().includes('\n') ? 'Fetch these reels' : 'Fetch and preview'}</Button>
         </form>
       ))}
     </Dialog>

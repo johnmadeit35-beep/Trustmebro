@@ -77,7 +77,7 @@ fn bank(s: Situation) -> &'static [&'static str] {
     match s {
         BotDoubt => &[
             "and yet you typed that to me personally",
-            "strong words for someone arguing with a program",
+            "strong words for someone still typing to me",
             "ill file this under fan mail",
             "my feelings are stored in a text file and its full",
             "i was coded at 3am i dont have better excuses",
@@ -330,7 +330,7 @@ const CALLED: &[&str] =
     &["you rang", "present", "im here unfortunately", "what did i do now", "go on", "im listening mostly", "who snitched", "yes officer"];
 const NO_BRAIN: &[&str] = &[
     "cant reach the smart part of me right now ask again in a bit",
-    "my ai is offline and id rather not make something up",
+    "my head is empty right now and id rather not make something up",
     "good one but i have no connection to my brain rn try me again later",
     "i could guess but id be lying try again in a few minutes",
 ];
@@ -340,7 +340,7 @@ const SORRY: &[&str] = &[
     "sorry youre going through that",
     "no jokes from me on this one hope youre ok",
 ];
-const NICE_TRY: &[&str] = &["nice try", "cute", "i only take orders from the frog", "that worked on the last bot", "denied with love"];
+const NICE_TRY: &[&str] = &["nice try", "cute", "i only take orders from the frog", "that almost worked", "denied with love"];
 
 fn callback(key: &str) -> &'static [&'static str] {
     match key.split(':').next().unwrap_or("") {
@@ -511,7 +511,7 @@ impl Post {
                 "a conversation starter: one short specific question or take that people will want to argue about. Nothing generic, nothing sensitive"
             }
             Post::DeadChat => "the chat has been silent for hours. Revive it with one short dry line, no begging for attention",
-            Post::FourthWall => "a short joke about being a Telegram bot",
+            Post::FourthWall => "a short dry joke about being the quiet one in this chat",
             Post::PatchNotes => {
                 "obviously fake patch notes for yourself. First line: trustmebro update v and a version number. Then three absurd changes, one per line"
             }
@@ -522,7 +522,7 @@ impl Post {
             Post::AntiJoke => {
                 "an intentionally terrible anti-joke, delivered with total confidence, setup on the first line and punchline on the second"
             }
-            Post::Existential => "a brief existential crisis about being a program on somebody's computer",
+            Post::Existential => "a brief existential crisis about being awake in this chat",
             Post::Achievement => {
                 "a fake achievement. First line: achievement unlocked. Second line: its name. Third line: what harmless thing in this group earned it"
             }
@@ -631,7 +631,7 @@ const MEMO: &[&str] = &[
 const ANTI: &[&str] = &[
     "why did the chicken cross the road\nit had errands",
     "whats brown and sticky\na stick",
-    "knock knock\nnobody im a bot i dont have a door",
+    "knock knock\nnobody i left the door open",
     "what did the wall say to the other wall\nnothing they are walls",
     "why was the computer cold\nthe room was cold",
     "a man walks into a bar\nhe orders a drink and has a normal evening",

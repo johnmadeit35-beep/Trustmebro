@@ -29,6 +29,8 @@ const OPTION: Record<string, { name: string; hint?: string }> = {
   rating: { name: 'Strictest allowed rating' },
   url: { name: 'Address of the feed' },
   path: { name: 'Folder', hint: 'The full path on this computer, for example D:\\Memes.' },
+  links: { name: 'TikTok and Instagram joke links', hint: 'One public post per line. The auto reel sender posts these real clips.' },
+  allowed: { name: 'I may share these posts' },
 }
 const CHOICES: Record<string, { value: string; label: string }[]> = {
   media: [{ value: 'video', label: 'Videos' }, { value: 'picture', label: 'Pictures' }],
@@ -46,6 +48,8 @@ function Options({ kind, value, onChange }: { kind: SourceKind; value: Source['c
           <Field key={k} label={o.name} hint={o.hint}>
             {Array.isArray(d) ? <TagsAsIs value={v as string[]} onChange={(x) => onChange({ ...value, [k]: x })} label={o.name} keep={kind.kind === 'commons'} />
               : CHOICES[k] ? <Select label={o.name} value={v as string} onChange={(x) => onChange({ ...value, [k]: x })} options={CHOICES[k]} />
+              : typeof d === 'boolean' ? <label className="flex items-start gap-3 rounded-lg border border-line p-3 text-[0.8125rem]"><input type="checkbox" className="mt-0.5 size-4 accent-[var(--solid)]" checked={!!v} onChange={(e) => onChange({ ...value, [k]: e.target.checked })} /><span>I made these posts, or their authors allowed me to share them.</span></label>
+              : k === 'links' ? <textarea aria-label={o.name} className="field min-h-28 resize-y" value={v as string} placeholder="https://www.tiktok.com/@you/video/..." onChange={(e) => onChange({ ...value, [k]: e.target.value })} />
               : <Input value={v as string} onChange={(e) => onChange({ ...value, [k]: e.target.value })} placeholder={k === 'url' ? 'https://example.com/feed.xml' : undefined} />}
           </Field>
         )
@@ -212,7 +216,7 @@ export default function SourcesPage() {
                     ))}
                   </ul>
                 ) : <p className="text-[0.8125rem] text-dim">Every source is already in the list.</p>}
-                <p className="mt-4 text-xs text-dim">Not on the list: Tenor closed its API to new apps, Reddit and X ask for paid or approved access, and TikTok and Instagram do not allow automatic collecting. The bot does not work around any of that.</p>
+                <p className="mt-4 text-xs text-dim">Not on the list: Tenor closed its API to new apps, Reddit and X ask for paid or approved access, and TikTok and Instagram do not allow a bot to browse for new posts. You paste the public joke links you may share, and the auto reel sender posts those real clips.</p>
               </Dialog>
               {edit && <Editor key={edit.s?.id ?? edit.kind.kind} s={edit.s} kind={edit.kind} data={d} onClose={() => setEdit(null)} />}
             </>

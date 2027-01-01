@@ -71,8 +71,7 @@ pub fn supportive(s: &str) -> bool {
 }
 
 /// Shown to someone in distress when no model is available.
-pub const CARE: &str =
-    "that sounds really heavy and im sorry\nplease talk to someone you trust or a local crisis line\nim just a bot but you matter";
+pub const CARE: &str = "that sounds really heavy and im sorry\nplease talk to someone you trust or a local crisis line\nyou matter";
 
 #[cfg(test)]
 mod tests {

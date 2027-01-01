@@ -181,11 +181,11 @@ pub const KINDS: &[Kind] = &[
         kind: "link",
         label: "TikTok and Instagram links",
         gives: &["video"],
-        discovery: Discovery::Manual,
+        discovery: Discovery::Automatic,
         key_url: None,
-        about: "Paste a link to a public post and it is imported as a video. TikTok and Instagram offer no free official way to discover posts, so this cannot run by itself.",
+        about: "Paste public TikTok or Instagram joke links you may share. The bot imports those real clips and the auto reel sender posts them. TikTok and Instagram offer no free official way to browse for new posts, so the list is yours.",
         rights: "Only import posts you made or have permission to share.",
-        config: "{}",
+        config: r#"{"links":"","allowed":false}"#,
         many: false,
     },
 ];
@@ -246,7 +246,7 @@ pub async fn defaults(db: &Db) -> Result<()> {
         ),
         ("xkcd", "xkcd", None, true, true, 4, "technology", 1440),
         ("archive", "Vintage films (Prelinger)", None, true, false, 5, "context", 1440),
-        ("link", "TikTok and Instagram links", None, true, false, 6, "tiktok", 0),
+        ("link", "TikTok and Instagram links", None, true, true, 8, "tiktok", 60),
         ("giphy", "GIPHY", None, false, true, 5, "random", 0),
         ("pixabay", "Pixabay", None, false, false, 5, "animals", 1440),
         ("memegen", "Memegen", None, false, false, 5, "classic", 720),
@@ -269,6 +269,48 @@ pub async fn defaults(db: &Db) -> Result<()> {
         .await?;
     }
     Ok(())
+}
+
+/// Existing databases still have the old one-link source. Give it a list, a timer and permission fields.
+pub async fn upgrade(db: &Db) -> Result<()> {
+    sqlx::query(
+        "UPDATE sources SET config = '{\"links\":\"\",\"allowed\":false}', refresh_minutes = CASE WHEN refresh_minutes = 0 THEN 60 ELSE refresh_minutes END, priority = max(priority, 8), auto_approve = 1 WHERE kind = 'link' AND (config IN ('', '{}') OR json_extract(config, '$.links') IS NULL)",
+    )
+    .execute(db)
+    .await?;
+    sqlx::query("UPDATE sources SET refresh_minutes = 60 WHERE kind = 'link' AND refresh_minutes = 0").execute(db).await?;
+    Ok(())
+}
+
+fn allowed(v: &Value) -> bool {
+    v == true || v.as_i64() == Some(1)
+}
+
+/// Public TikTok and Instagram post addresses, one per line.
+pub fn parse_links(raw: &str) -> Vec<String> {
+    let mut out = vec![];
+    for line in raw.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Ok(u) = url::Url::parse(line) else { continue };
+        let host = u.host_str().unwrap_or("").trim_start_matches("www.").trim_start_matches("m.");
+        if u.scheme() == "https"
+            && ["tiktok.com", "instagram.com"].iter().any(|h| host == *h || host.ends_with(&format!(".{h}")))
+            && let Some(c) = library::canonical(u.as_str())
+            && !out.contains(&c)
+        {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn social_host(link: &str) -> Option<&'static str> {
+    let u = url::Url::parse(link).ok()?;
+    let host = u.host_str()?.trim_start_matches("www.").trim_start_matches("m.");
+    ["tiktok.com", "instagram.com"].into_iter().find(|h| host == *h || host.ends_with(&format!(".{h}")))
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -594,7 +636,33 @@ impl Source {
                 net.json(&format!("https://api.giphy.com/v1/gifs/search?api_key={}&q=cat&limit=1&rating=pg", enc(&self.key(w)?))).await?;
                 vec![]
             }
-            "link" => vec![],
+            "link" => {
+                if !allowed(&self.config["allowed"]) {
+                    bail!("confirm that you made these posts or have permission to share them");
+                }
+                let links = parse_links(&self.cfg("links"));
+                if links.is_empty() {
+                    return Ok(vec![]);
+                }
+                let known: Vec<String> = sqlx::query_scalar("SELECT url FROM content WHERE url IS NOT NULL").fetch_all(&w.db).await?;
+                links
+                    .into_iter()
+                    .filter(|u| !known.iter().any(|k| k == u))
+                    .map(|u| {
+                        let cat = if social_host(&u) == Some("instagram.com") { "reels" } else { "tiktok" };
+                        Found {
+                            key: u.clone(),
+                            kind: "video".into(),
+                            title: u.clone(),
+                            page: Some(u.clone()),
+                            media: Some(Grab::Url(u)),
+                            license: "shared with permission (you confirmed)".into(),
+                            category: Some(cat.into()),
+                            ..Default::default()
+                        }
+                    })
+                    .collect()
+            }
             _ => bail!("unknown source type"),
         })
     }
@@ -721,9 +789,86 @@ impl Source {
 /// Downloads, checks and converts one item, then adds it to the library.
 pub async fn take(w: &World, src: Option<&Source>, f: &Found, force: bool) -> Result<Added> {
     let m = &w.core.media;
+    let mut f = f.clone();
     if f.kind == "joke" && (!harmless(&f.body) || !text::is_english(&f.body)) || !f.title.is_empty() && safety::blocked(&f.title).is_some()
     {
         bail!("did not pass the content filter");
+    }
+    if !force
+        && let Some((of, why)) = library::duplicate(
+            &w.db,
+            &New {
+                kind: f.kind.clone(),
+                title: f.title.clone(),
+                body: f.body.clone(),
+                source_id: src.map(|s| s.id),
+                source_key: Some(f.key.clone()).filter(|k| !k.is_empty()),
+                url: f.page.clone(),
+                ..Default::default()
+            },
+        )
+        .await?
+    {
+        return Ok(Added::Duplicate { of, why });
+    }
+    let media = f.media.clone();
+    let ready = match &media {
+        None => None,
+        Some(Grab::Card(caption)) => Some(m.picture(originals::card(caption)?, &w.files).await?),
+        Some(g) => {
+            library::room_for(w, 60 << 20).await?;
+            let t = match g {
+                Grab::Url(u) if social_host(u).is_some() => {
+                    let url = w.core.net.check(u)?;
+                    let (file, info) = m.from_link(&url).await?;
+                    let site = social_host(u).unwrap_or("tiktok.com");
+                    f.title = text::clean(&s(&info["title"]), 150);
+                    let who = Some(s(&info["uploader"])).filter(|u| !u.is_empty()).unwrap_or_else(|| s(&info["channel"]));
+                    f.attribution = if who.is_empty() {
+                        format!("via {site}")
+                    } else {
+                        format!("@{} on {}", who.trim_start_matches('@'), site.trim_end_matches(".com"))
+                    };
+                    f.key = format!("{site}:{}", s(&info["id"]));
+                    f.license = "shared with permission (you confirmed)".into();
+                    if f.category.as_deref().unwrap_or("").is_empty() {
+                        f.category = Some(if site == "tiktok.com" { "tiktok" } else { "reels" }.into());
+                    }
+                    if !f.title.is_empty() && (safety::blocked(&f.title).is_some() || !harmless(&f.title)) {
+                        bail!("did not pass the content filter");
+                    }
+                    file
+                }
+                Grab::Url(u) => {
+                    let t = m.temp("in");
+                    w.core.net.save(u, &t.0, if f.kind == "picture" { 25 << 20 } else { crate::media::MAX_INPUT }).await?;
+                    t
+                }
+                Grab::Path(p) => {
+                    if tokio::fs::metadata(p).await?.len() > crate::media::MAX_INPUT {
+                        bail!("this file is larger than 200 MB");
+                    }
+                    let t = m.temp("in");
+                    tokio::fs::copy(p, &t.0).await?;
+                    t
+                }
+                Grab::Cut(u, pos, secs) => {
+                    let whole = m.temp("mp4");
+                    let t = m.temp("in");
+                    w.core.net.save(u, &whole.0, 20 << 20).await?;
+                    m.cut(&whole.0, &t.0, *pos, *secs).await?;
+                    t
+                }
+                Grab::Card(_) => m.temp("in"),
+            };
+            Some(convert(w, &t.0, &f.kind).await?)
+        }
+    };
+    if src.is_some_and(|s| s.kind == "link")
+        && let Some(d) = ready.as_ref().and_then(|r| r.duration)
+        && !(3.0..=75.0).contains(&d)
+    {
+        bail!("this clip is not a short reel");
     }
     let n = New {
         kind: f.kind.clone(),
@@ -736,37 +881,10 @@ pub async fn take(w: &World, src: Option<&Source>, f: &Found, force: bool) -> Re
         license: f.license.clone(),
         attribution: f.attribution.clone(),
         approved: src.is_some_and(|s| s.auto_approve),
-        ready: None,
+        ready,
         force,
     };
-    if !force && let Some((of, why)) = library::duplicate(&w.db, &n).await? {
-        return Ok(Added::Duplicate { of, why });
-    }
-    let ready = match &f.media {
-        None => None,
-        Some(Grab::Card(caption)) => Some(m.picture(originals::card(caption)?, &w.files).await?),
-        Some(g) => {
-            library::room_for(w, 60 << 20).await?;
-            let t = m.temp("in");
-            match g {
-                Grab::Url(u) => drop(w.core.net.save(u, &t.0, if f.kind == "picture" { 25 << 20 } else { crate::media::MAX_INPUT }).await?),
-                Grab::Path(p) => {
-                    if tokio::fs::metadata(p).await?.len() > crate::media::MAX_INPUT {
-                        bail!("this file is larger than 200 MB");
-                    }
-                    tokio::fs::copy(p, &t.0).await?;
-                }
-                Grab::Cut(u, pos, secs) => {
-                    let whole = m.temp("mp4");
-                    w.core.net.save(u, &whole.0, 20 << 20).await?;
-                    m.cut(&whole.0, &t.0, *pos, *secs).await?;
-                }
-                Grab::Card(_) => {}
-            }
-            Some(convert(w, &t.0, &f.kind).await?)
-        }
-    };
-    library::add(w, New { ready, ..n }).await
+    library::add(w, n).await
 }
 
 /// Chooses the right conversion from the file's content.
@@ -792,7 +910,7 @@ pub async fn refresh(w: &Arc<World>, id: i64, asked: bool) -> Result<Summary> {
     let _one = ONE.lock().await;
     let src = get(&w.db, id).await?;
     sqlx::query("UPDATE sources SET last_run = ? WHERE id = ?").bind(now()).bind(id).execute(&w.db).await?;
-    if matches!(src.kind.as_str(), "link" | "giphy") {
+    if src.kind == "giphy" {
         bail!("this source has nothing to fetch ahead of time");
     }
     let stock: i64 =
@@ -884,7 +1002,7 @@ pub async fn test(w: &World, id: i64) -> Result<Value> {
             if w.core.media.ytdlp.is_none() {
                 Err(anyhow!("yt-dlp was not found. Run setup.bat to install it"))
             } else {
-                Ok(vec![])
+                src.find(w).await
             }
         }
         _ => src.find(w).await,
@@ -938,6 +1056,7 @@ pub async fn run_import(w: &World, id: i64) -> Result<()> {
     };
     let done: Result<Added> = async {
         let from_link = src.as_ref().is_none_or(|s| s.kind == "link");
+        // A list refresh already goes through `take`, which honours auto-approve. A paste in the library still waits.
         let Some(Grab::Url(u)) = f.media.clone().filter(|_| from_link) else { return take(w, src.as_ref(), &f, false).await };
         library::room_for(w, 60 << 20).await?;
         let url = w.core.net.check(&u)?;
@@ -1072,5 +1191,13 @@ mod tests {
             assert!(serde_json::from_str::<Value>(k.config).unwrap().is_object(), "{}", k.kind);
             assert!(k.gives.iter().all(|g| library::KINDS.contains(g)), "{}", k.kind);
         }
+    }
+
+    #[test]
+    fn only_public_tiktok_and_instagram_links_are_kept() {
+        let got = parse_links(
+            "https://www.tiktok.com/@cook/video/1\nhttps://vm.tiktok.com/abc\nhttp://tiktok.com/@x/video/2\nhttps://example.com/x\nhttps://www.instagram.com/reel/xyz/\nhttps://www.tiktok.com/@cook/video/1",
+        );
+        assert_eq!(got, ["https://tiktok.com/@cook/video/1", "https://vm.tiktok.com/abc", "https://instagram.com/reel/xyz"]);
     }
 }

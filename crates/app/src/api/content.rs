@@ -425,14 +425,26 @@ async fn link(State(app): S, Json(l): Json<LinkReq>) -> R {
         return Err(anyhow!("confirm that you made this post or have permission to share it").into());
     }
     let w = app.world();
-    let id = sources::queue_link(&w, &l.link, &l.category).await?;
-    let w2 = w.clone();
-    w.tasks.spawn(async move {
-        if let Err(e) = sources::run_import(&w2, id).await {
-            w2.log(Level::Error, "MEDIA", None, format!("An import failed: {e:#}"), Value::Null).await;
-        }
-    });
-    Ok(Json(json!({"import": id})))
+    let mut links = sources::parse_links(&l.link);
+    if links.is_empty() {
+        links.push(l.link.clone());
+    }
+    if links.len() > 30 {
+        return Err(anyhow!("paste at most 30 links at a time").into());
+    }
+    let mut ids = vec![];
+    for link in &links {
+        ids.push(sources::queue_link(&w, link, &l.category).await?);
+    }
+    for id in ids.iter().copied() {
+        let w2 = w.clone();
+        w.tasks.spawn(async move {
+            if let Err(e) = sources::run_import(&w2, id).await {
+                w2.log(Level::Error, "MEDIA", None, format!("An import failed: {e:#}"), Value::Null).await;
+            }
+        });
+    }
+    Ok(Json(json!({"import": ids[0], "imports": ids})))
 }
 
 #[derive(Deserialize, Default)]
@@ -695,6 +707,17 @@ async fn write_source(app: &App, w: &World, id: i64, p: SourceReq) -> Result<()>
     }
     if s.kind == "rss" && cfg["url"].as_str().is_some_and(|u| !u.is_empty()) {
         app.core.net.check(cfg["url"].as_str().unwrap_or(""))?;
+    }
+    if s.kind == "link" {
+        let raw = cfg["links"].as_str().unwrap_or("");
+        let links = sources::parse_links(raw);
+        if !raw.trim().is_empty() && links.is_empty() {
+            bail!("paste https links to public TikTok or Instagram posts, one per line");
+        }
+        for u in &links {
+            app.core.net.check(u)?;
+        }
+        cfg["links"] = json!(links.join("\n"));
     }
     if s.kind == "folder" && cfg["path"].as_str().is_some_and(|p| !p.is_empty() && !std::path::Path::new(p).is_dir()) {
         bail!("that folder does not exist on this computer");

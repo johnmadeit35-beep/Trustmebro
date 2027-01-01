@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 static GENERIC: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"\b(as an ai|im here to help|how (can|may) i (help|assist)|what can i do for you|feel free to|great question|good question|certainly|absolutely right|happy to help|let me know if|hope (this|that) helps|i understand (your|that|how)|its important to|delve|in conclusion|id be happy to|please note|i apologize for|thank you for (sharing|your)|sounds like a plan|what a (great|wonderful|fantastic)|get it because|thats the joke)\b",
+        r"\b(as an ai|im an ai|i am an ai|im a bot|i am a bot|as a bot|as an ai bot|language model|chatgpt|openai|my (training data|programming|algorithm)|i was (trained|programmed) to|im here to help|how (can|may) i (help|assist)|what can i do for you|is there anything else|feel free to|great question|good question|certainly|absolutely right|happy to (help|assist)|let me know if|hope (this|that) helps|i understand (your|that|how)|its important to|delve|in conclusion|to summarize|lets break (this|it) down|id be happy to|please note|i apologize for|thank you for (sharing|your)|sounds like a plan|what a (great|wonderful|fantastic)|get it because|thats the joke|your feelings are valid|i hear you|that must be (hard|tough|frustrating)|it sounds like you|based on (the|my) (information|knowledge)|i dont have (feelings|emotions|personal experiences)|i do not have (feelings|emotions)|my purpose is|i exist to)\b",
     )
     .expect("valid pattern")
 });
@@ -99,5 +99,9 @@ mod tests {
         assert!(j("why does he look so angry", "", &[]).is_ok() && j("sarcasm detected", "", &[]).is_ok());
         assert!(j("interesting", "anyone awake", &["ok", "nah"]).is_ok());
         assert!(j("that queue has seen things", "i lost again", &["my lawyer said no"]).is_ok());
+        assert!(j("im a bot so i cant help with that", "fix my wifi", &[]).is_err());
+        assert!(j("your feelings are valid", "today sucked", &[]).is_err());
+        assert!(j("certainly i can help", "how do i win", &[]).is_err());
+        assert!(j("yeah that queue is cursed", "i lost again", &[]).is_ok());
     }
 }

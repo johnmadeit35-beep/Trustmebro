@@ -28,7 +28,7 @@ Browser ──HTTP + WebSocket──> api ──> the same parts, plus settings,
 4. **`gate`** decides without any AI whether the bot may speak at all: quiet hours, pauses, limits, somebody's wish to be left alone, a sad or heated moment, how much the bot has said lately. Most messages end here and cost nothing.
 5. **`context`, `memory`, `humor`, `prompt`** collect what the model needs: the last relevant messages, memories that may be used, what this group finds funny, and the personality.
 6. **`providers`** asks the first provider that is free, allowed and within its limits, then the next one. If all fail, `offline` answers with built-in lines, and only people who spoke to the bot get one.
-7. **`safety`, `quality`, `persona`** check the answer: nothing harmful, nothing private, no assistant talk, no repeats, lowercase, no commas or periods, short.
+7. **`safety`, `quality`, `persona`** check the answer: nothing harmful, nothing private, no assistant talk, no bot talk, no repeats, lowercase, no commas or periods, short.
 8. Before sending, the bot waits as long as a person would need for typing and checks whether the talk has moved on. If so, the answer is dropped.
 9. **`link`** is the only door to Telegram. It keeps to Telegram's limits and retries only what is safe to retry.
 

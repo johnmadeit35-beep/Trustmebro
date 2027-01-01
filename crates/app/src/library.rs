@@ -297,6 +297,18 @@ pub fn kinds_for(slot: &str) -> &'static [&'static str] {
     }
 }
 
+/// Auto reels are short joke clips. Animal films and vintage archive cuts stay in the library for hand-picked posts.
+pub fn fits_reel(c: &Content) -> bool {
+    if c.kind != "video" || matches!(c.category.as_str(), "animals" | "context" | "facts" | "technology") {
+        return false;
+    }
+    c.duration.is_none_or(|d| (3.0..=75.0).contains(&d))
+}
+
+fn reel(c: &Content) -> bool {
+    matches!(c.category.as_str(), "tiktok" | "reels")
+}
+
 /// Picks something this group has not seen, close to what it likes.
 pub async fn pick(
     w: &World,
@@ -344,7 +356,10 @@ pub async fn pick(
         .filter(|c| c.source_id.is_none_or(|i| srcs.get(&i).is_none_or(|x| x.0) && (s.sources.is_empty() || s.sources.contains(&i))))
         .filter(|c| c.kind == "joke" || c.file.as_deref().is_some_and(|f| path(w, f).is_file()))
         .filter(|c| c.resend || !seen(c))
+        .filter(|c| kinds != ["video"] || fits_reel(c))
         .collect();
+    // Real TikTok and Reel jokes beat a short upload of something else, as long as any are left.
+    let ok = if kinds == ["video"] && ok.iter().any(reel) { ok.into_iter().filter(reel).collect() } else { ok };
     let cats: Vec<String> = ok.iter().map(|c| c.category.clone()).collect::<HashSet<_>>().into_iter().collect();
     let weights = humor::weights(db, group, "category").await?;
     let mut rng = rand::rng();
@@ -505,5 +520,23 @@ mod tests {
         assert_eq!(find("meme", "funny frog", 0b111).await, Some(1), "an upload that looks like the card");
         assert_eq!(find("picture", "another name", u64::MAX - 7).await, Some(2), "the same photo under another name");
         assert_eq!(find("picture", "another name", 0xffff).await, None, "another photo");
+    }
+
+    #[test]
+    fn auto_reels_are_short_joke_clips() {
+        let clip = |kind: &str, category: &str, duration: Option<f64>| Content {
+            kind: kind.into(),
+            category: category.into(),
+            duration,
+            ..Default::default()
+        };
+        assert!(fits_reel(&clip("video", "tiktok", Some(12.0))));
+        assert!(fits_reel(&clip("video", "reels", Some(28.0))));
+        assert!(fits_reel(&clip("video", "absurd", Some(4.0))));
+        assert!(!fits_reel(&clip("video", "animals", Some(18.0))), "a cat film is not a reel");
+        assert!(!fits_reel(&clip("video", "context", Some(16.0))), "a vintage cut is not a reel");
+        assert!(!fits_reel(&clip("video", "tiktok", Some(120.0))), "too long for a reel");
+        assert!(!fits_reel(&clip("picture", "tiktok", None)));
+        assert!(reel(&clip("video", "tiktok", Some(9.0))) && !reel(&clip("video", "absurd", Some(9.0))));
     }
 }

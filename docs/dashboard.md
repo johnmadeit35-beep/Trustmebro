@@ -35,7 +35,7 @@ Then give each sticker an emoji and a few feelings, or open **Moments** and drag
 ## Importing content
 
 - **Upload** in the Media Library takes videos, pictures and GIFs. Videos are converted so that Telegram plays them directly in the chat.
-- **Import a link** takes one public post, for example from TikTok or Instagram. You confirm that you may use it. Posts that need a login are not supported on purpose.
+- **Import a link** takes public TikTok or Instagram joke reels, one per line. You confirm that you may use them. Posts that need a login are not supported on purpose. The auto reel sender posts those real clips, waits until the chat is quiet, and skips animal films and vintage cuts.
 - **Write a joke** adds your own.
 - **Content Sources** find new things by themselves. Each source shows its true state: working, blocked, or in need of a key.
 

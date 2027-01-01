@@ -78,7 +78,7 @@ A script attacked a test copy: 12 tricks to leave the folder, 19 links and a fee
 - Only one running program can use a token. A second one makes Telegram answer "conflict", and the dashboard says so.
 
 **Content**
-- TikTok and Instagram have no free, permitted way to search or browse for bots. Links to single public posts work until those sites change something. Then `update.bat` usually helps, because it fetches the newest yt-dlp.
+- TikTok and Instagram have no free, permitted way to search or browse for bots. Links to public posts work until those sites change something. Then `update.bat` usually helps, because it fetches the newest yt-dlp. Auto reels send those imported joke clips, not Wikimedia animal films.
 - Wikimedia holds back programs without a contact address. Put an email or web address into `TMB_CONTACT` in `.env` if few items arrive. It is sent to Wikimedia only.
 - xkcd comics may be shared for non-commercial purposes only. The pictures behind classic meme templates belong to their owners, which is why Memegen is off at the start.
 - Recognizing duplicates works on the look of a picture and a few frames of a video. A strongly changed copy can slip through.

@@ -174,7 +174,7 @@ export type Source = {
   id: number
   kind: string
   name: string
-  config: Record<string, string | string[]>
+  config: Record<string, string | boolean | string[]>
   key_hint: string
   enabled: boolean
   auto_approve: boolean

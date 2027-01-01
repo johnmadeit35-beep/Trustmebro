@@ -86,6 +86,16 @@ async fn visit(w: &Arc<World>, g: &groups::Group, s: &GroupSettings, prev: i64) 
                 replan(w, &slot, s, at).await?;
                 continue;
             }
+            // A reel dropped into a live conversation is noise. Wait until the chat has been quiet for two minutes.
+            if slot.auto && slot.kind == "video" && quiet < 120 {
+                sqlx::query("UPDATE schedule SET due_at = ?, note = 'waiting until the chat is quiet' WHERE id = ?")
+                    .bind(at + 180)
+                    .bind(slot.id)
+                    .execute(&w.db)
+                    .await?;
+                w.core.hub.changed("schedule");
+                continue;
+            }
             let w = w.clone();
             // Uploading may take a minute, and other groups should not wait for it.
             sqlx::query("UPDATE schedule SET status = 'sending' WHERE id = ?").bind(slot.id).execute(&w.db).await?;
@@ -334,11 +344,13 @@ pub async fn post(w: &Arc<World>, slot: Slot) {
                 "conversation starter"
             }
             kind => {
-                let c = match slot.content_id {
+                let planned = match slot.content_id {
                     Some(id) => library::get(&w.db, id).await.ok().filter(|c| c.status == "approved"),
                     None => None,
                 };
-                let c: Option<Content> = match c {
+                // An older plan may still point at a cat film. Auto reels swap that for a real joke clip.
+                let planned = planned.filter(|c| !(slot.auto && kind == "video") || library::fits_reel(c));
+                let c: Option<Content> = match planned {
                     Some(c) => Some(c),
                     None if slot.auto => library::pick(w, group, &s, library::kinds_for(kind), None).await?.map(|x| x.0),
                     None => bail!("the chosen content is not available any more"),
@@ -352,6 +364,7 @@ pub async fn post(w: &Arc<World>, slot: Slot) {
                         write(w, group, Post::AntiJoke, origin).await?;
                         "joke"
                     }
+                    None if kind == "video" => bail!("the library has no unseen TikTok joke reel for this group"),
                     None => bail!("the library has no unseen {kind} for this group"),
                 }
             }

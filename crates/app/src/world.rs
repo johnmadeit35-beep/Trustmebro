@@ -136,6 +136,7 @@ impl World {
             workers: Mutex::default(),
         });
         library::first_run(&w).await.context("the database could not be prepared")?;
+        crate::sources::upgrade(&w.db).await.context("the TikTok link list could not be prepared")?;
         // Free keys for content sources, taken from `.env` unless the dashboard already has one.
         for (name, kind) in [("PIXABAY_API_KEY", "pixabay"), ("GIPHY_API_KEY", "giphy")] {
             if let Some(k) = crate::config::var(name) {
